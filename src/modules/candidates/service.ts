@@ -4,6 +4,9 @@ import { prisma } from "@/lib/prisma";
 import { replaceCandidateSkills } from "@/modules/candidates/skills";
 import { refreshCandidateSearchVector } from "@/modules/candidates/search-vector";
 import type { CandidateSelfProfileInput } from "@/modules/candidates/schemas";
+import { decimalToNumber, fullName } from "@/lib/format";
+import { auditChanges, changedFields } from "@/modules/audit/changes";
+import { candidateActor, recordAudit } from "@/modules/audit/record";
 
 /** Maps validated profile fields to Prisma columns. */
 function profileData(input: CandidateSelfProfileInput) {
@@ -39,9 +42,26 @@ function profileData(input: CandidateSelfProfileInput) {
   } satisfies Prisma.CandidateProfileUpdateInput;
 }
 
+const auditProfileInclude = { user: true, skills: { include: { skill: true } } } as const;
+
+/** Profile fields compared for the audit logs. Only the names of changed fields are kept (personal details). */
+function profileAuditView(p: Prisma.CandidateProfileGetPayload<{ include: typeof auditProfileInclude }>) {
+  const skills = (level: "PRIMARY" | "SECONDARY") => p.skills.filter((s) => s.level === level).map((s) => s.skill.name).sort();
+  return {
+    Name: fullName(p), Phone: [p.phone, p.alternatePhone], Location: [p.country, p.state, p.city, p.postalCode], LinkedIn: p.linkedinUrl,
+    "Professional title": p.professionalTitle, "Current job": [p.currentTitle, p.currentEmployer], Experience: [p.totalExperienceYears, p.relevantExperienceYears],
+    Education: [p.highestQualification, p.education], Certifications: p.certifications, Skills: [skills("PRIMARY"), skills("SECONDARY")],
+    Preferences: [p.preferredJobTitles, p.preferredLocations, p.preferredWorkArrangements, p.preferredEmploymentTypes],
+    Compensation: [decimalToNumber(p.expectedCompensation), p.compensationType, p.currency], Availability: [p.noticePeriodDays, p.availableFrom],
+    "Work authorization": [p.workAuthCountry, p.workAuthStatus],
+  };
+}
+
 /** Candidate updating their own profile. Earlier application snapshots are untouched. */
 export async function updateOwnProfile(candidateId: string, input: CandidateSelfProfileInput): Promise<void> {
   await prisma.$transaction(async (tx) => {
+    await tx.$executeRaw`SELECT 1 FROM candidate_profiles WHERE id = ${candidateId}::uuid FOR UPDATE`;
+    const before = await tx.candidateProfile.findUniqueOrThrow({ where: { id: candidateId }, include: auditProfileInclude });
     const profile = await tx.candidateProfile.update({ where: { id: candidateId }, data: profileData(input), select: { userId: true } });
     // The account row carries the name shown in the site header; keep it in step with the profile.
     if (profile.userId) {
@@ -49,5 +69,14 @@ export async function updateOwnProfile(candidateId: string, input: CandidateSelf
     }
     await replaceCandidateSkills(tx, candidateId, input.primarySkills, input.secondarySkills);
     await refreshCandidateSearchVector(candidateId, tx);
+
+    const after = await tx.candidateProfile.findUniqueOrThrow({ where: { id: candidateId }, include: auditProfileInclude });
+    const changes = auditChanges(profileAuditView(before), profileAuditView(after), "all");
+    if (changes.length && after.user) {
+      await recordAudit(tx, {
+        actor: candidateActor(after.user), module: "candidates", action: "UPDATE", entityId: candidateId, recordRef: after.displayId, recordName: fullName(after),
+        description: `Updated ${changedFields(changes)} of their own profile`, changes,
+      });
+    }
   });
 }

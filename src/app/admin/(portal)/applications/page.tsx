@@ -1,6 +1,5 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import type { ApplicationStatus } from "@prisma/client";
 import { ClipboardList, FolderOpen } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input, Select } from "@/components/ui/input";
@@ -12,13 +11,14 @@ import { Pagination, redirectPastLastPage } from "@/components/shared/pagination
 import { ApplicationStatusBadge } from "@/components/shared/status-badges";
 import { APPLICATION_STATUS_LABELS, toOptions } from "@/config/options";
 import { formatDate, fullName } from "@/lib/format";
-import { DEFAULT_PAGE_SIZE, param, parsePage, type SearchParams } from "@/lib/pagination";
+import { DEFAULT_PAGE_SIZE, parsePage, type SearchParams } from "@/lib/pagination";
 import { getViewerTimeZone } from "@/lib/request";
 import { requireStaff } from "@/modules/access-control/context";
 import { PERMISSIONS } from "@/modules/access-control/permissions";
-import { listApplications } from "@/modules/applications/queries";
+import { listApplications, parseApplicationFilters } from "@/modules/applications/queries";
 import { listClientOptions } from "@/modules/clients/queries";
-import { parseClientFilter } from "@/modules/jobs/queries";
+import { ExportButton } from "@/components/export/export-button";
+import { canExport, hasFilters } from "@/modules/export/catalog";
 import { LiveSearchForm } from "@/components/forms/live-search-form";
 
 export const metadata: Metadata = { title: "Applications" };
@@ -27,13 +27,7 @@ export default async function ApplicationsPage({ searchParams }: { searchParams:
   const ctx = await requireStaff(PERMISSIONS.APPLICATION_VIEW);
   const params = await searchParams;
   const page = parsePage(params.page);
-  const s = param(params, "status");
-  const filters = {
-    q: param(params, "q")?.slice(0, 100),
-    status: s && s in APPLICATION_STATUS_LABELS ? (s as ApplicationStatus) : undefined,
-    job: param(params, "job")?.slice(0, 30),
-    client: parseClientFilter(ctx, param(params, "client")),
-  };
+  const filters = parseApplicationFilters(ctx, params);
   // Clients are internal: the Client column, filter and search are only for staff who may view clients.
   const canViewClients = ctx.can(PERMISSIONS.CLIENT_VIEW);
   const [{ total, rows }, tz, clients] = await Promise.all([
@@ -46,7 +40,11 @@ export default async function ApplicationsPage({ searchParams }: { searchParams:
   redirectPastLastPage("/admin/applications", params, page, DEFAULT_PAGE_SIZE, total);
   return (
     <>
-      <PageHeader title="Applications" description="All submitted applications for jobs you can access." />
+      <PageHeader
+        title="Applications"
+        description="All submitted applications for jobs you can access."
+        actions={canExport("applications", ctx.can) && <ExportButton module="applications" total={total} filtered={hasFilters("applications", filters)} />}
+      />
       <LiveSearchForm className="mb-5 flex flex-wrap items-center gap-2 rounded-xl border bg-card p-3 shadow-xs">
         <Input name="q" defaultValue={filters.q} placeholder={canViewClients ? "Application ID, candidate, job title, source" : "Application ID, candidate, job title"} className="min-w-56 flex-1" aria-label="Search applications" />
         <Input name="job" defaultValue={filters.job} placeholder="Job ID" className="w-36" aria-label="Job ID" />
@@ -72,7 +70,7 @@ export default async function ApplicationsPage({ searchParams }: { searchParams:
                 <TH className="hidden sm:table-cell">Candidate</TH>
                 <TH className="hidden md:table-cell">Job</TH>
                 {canViewClients && <TH className="hidden xl:table-cell">Source</TH>}
-                <TH className="hidden min-[87.5rem]:table-cell">Case file / folder</TH>
+                <TH className="hidden min-[96rem]:table-cell">Case file / folder</TH>
                 <TH className="hidden xl:table-cell">Applied</TH>
                 <TH>Status</TH>
               </TR>
@@ -87,10 +85,12 @@ export default async function ApplicationsPage({ searchParams }: { searchParams:
                     <span className="block max-w-44 truncate text-xs text-muted-foreground md:hidden" title={a.job.title}>{a.job.title}{a.job.client && <> · {a.job.client.name}</>}</span>
                   </TD>
                   <TD className="hidden whitespace-nowrap sm:table-cell">
-                    <span className="flex items-center gap-2.5"><Avatar name={fullName(a.candidate)} size="xs" /><span className="max-w-40 truncate" title={fullName(a.candidate)}>{fullName(a.candidate)}</span></span>
+                    <span className="flex items-center gap-2.5"><Avatar name={fullName(a.candidate)} size="xs" /><span className="max-w-32 truncate 2xl:max-w-40" title={fullName(a.candidate)}>{fullName(a.candidate)}</span></span>
                   </TD>
-                  <TD className="hidden max-w-52 md:table-cell">
-                    <Link href={`/admin/jobs/${a.job.displayId}`} className="block truncate hover:underline" title={a.job.title}>{a.job.title}</Link>
+                  <TD className="hidden max-w-44 md:table-cell 2xl:max-w-52">
+                    {a.job.canOpen ? (
+                      <Link href={`/admin/jobs/${a.job.displayId}`} className="block truncate hover:underline" title={a.job.title}>{a.job.title}</Link>
+                    ) : <span className="block truncate" title={a.job.title}>{a.job.title}</span>}
                     <p className="truncate text-xs text-muted-foreground">
                       {a.job.displayId}
                       {/* The Client column is hidden below xl, so show the client here. */}
@@ -99,11 +99,11 @@ export default async function ApplicationsPage({ searchParams }: { searchParams:
                   </TD>
                   {canViewClients && (
                     <TD className="hidden xl:table-cell">
-                      {a.job.client ? <span className="block max-w-40 truncate whitespace-nowrap" title={a.job.client.name}>{a.job.client.name}</span> : <span className="text-muted-foreground">—</span>}
+                      {a.job.client ? <span className="block max-w-32 truncate 2xl:max-w-40 whitespace-nowrap" title={a.job.client.name}>{a.job.client.name}</span> : <span className="text-muted-foreground">—</span>}
                     </TD>
                   )}
-                  <TD className="hidden whitespace-nowrap text-xs min-[87.5rem]:table-cell">
-                    {canViewCaseFiles ? (
+                  <TD className="hidden whitespace-nowrap text-xs min-[96rem]:table-cell">
+                    {canViewCaseFiles && a.job.canOpen ? (
                       <Link href={`/admin/case-files/${a.job.displayId}`} className="inline-flex items-center gap-1 hover:underline">
                         <FolderOpen className="size-3.5" aria-hidden />{a.job.caseFile?.displayId}
                       </Link>

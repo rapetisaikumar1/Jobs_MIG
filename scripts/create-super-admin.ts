@@ -19,6 +19,7 @@ async function main() {
   await syncRolesAndPermissions(prisma);
 
   let user = await prisma.user.findUnique({ where: { email } });
+  const created = !user;
   if (user && user.type !== "STAFF") throw new Error("That email belongs to a candidate account.");
   if (!user) {
     const check = passwordRule.safeParse(password ?? "");
@@ -36,11 +37,21 @@ async function main() {
     console.log(`Login created for ${email}. They can sign in at /admin/login.`);
   }
   const role = await prisma.role.findUniqueOrThrow({ where: { key: "SUPER_ADMIN" } });
-  await prisma.userRole.upsert({
-    where: { userId_roleId: { userId: user.id, roleId: role.id } },
-    update: {},
-    create: { userId: user.id, roleId: role.id },
-  });
+  const already = await prisma.userRole.findUnique({ where: { userId_roleId: { userId: user.id, roleId: role.id } } });
+  if (!already) {
+    await prisma.userRole.create({ data: { userId: user.id, roleId: role.id } });
+    // Recorded like any other role change (the script runs outside the app, so there is no signed-in user).
+    const name = `${user.firstName} ${user.lastName}`;
+    const description = `${created ? "Created user" : "Granted"} ${email}${created ? " with" : ""} the Super Admin role with the command-line script`;
+    await prisma.auditLog
+      .create({
+        data: {
+          actorName: "Command line", actorRoles: ["System"], module: "users", action: created ? "CREATE" : "ROLE_ASSIGN", status: "SUCCESS", entityId: user.id, recordRef: email,
+          recordName: name, description, searchText: `Command line ${email} ${name} ${description}`,
+        },
+      })
+      .catch((error) => console.warn("Could not record this in the audit logs (is the audit_logs migration applied?)", error instanceof Error ? error.message : error));
+  }
   console.log(`${email} is a Super Admin.`);
   await prisma.$disconnect();
 }

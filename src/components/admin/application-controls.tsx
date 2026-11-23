@@ -33,6 +33,7 @@ export function StatusUpdateForm({ applicationId, status }: { applicationId: str
   const { message, pending, run } = useResult();
   return (
     <form
+      method="post"
       className="space-y-3"
       onSubmit={(e) => {
         e.preventDefault();
@@ -57,7 +58,7 @@ export function NoteForm({ applicationId }: { applicationId: string }) {
   const [body, setBody] = React.useState("");
   const { message, pending, run } = useResult();
   return (
-    <form className="space-y-2" onSubmit={(e) => { e.preventDefault(); run(() => addApplicationNoteAction({ applicationId, body }), () => setBody("")); }}>
+    <form method="post" className="space-y-2" onSubmit={(e) => { e.preventDefault(); run(() => addApplicationNoteAction({ applicationId, body }), () => setBody("")); }}>
       <Textarea rows={3} value={body} maxLength={5000} onChange={(e) => setBody(e.target.value)} placeholder="Add an internal note (never visible to the candidate)" aria-label="Internal note" />
       <div className="flex items-center justify-between gap-2">
         {message ? <span className={message.ok ? "text-xs text-success" : "text-xs text-destructive"}>{message.text}</span> : <span />}

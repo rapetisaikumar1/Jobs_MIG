@@ -39,7 +39,11 @@ export async function removeObjects(paths: string[]): Promise<void> {
 
 /** Short-lived download link (default 60 seconds). */
 export async function createSignedDownloadUrl(path: string, fileName: string, expiresIn = 60): Promise<string> {
-  const { data, error } = await bucket().createSignedUrl(path, expiresIn, { download: fileName });
+  // The name is added here: the client library's own "download" option encodes it twice, so
+  // accents, spaces and brackets in the saved file's name came out as "%C3%A9".
+  const { data, error } = await bucket().createSignedUrl(path, expiresIn);
   if (error || !data) throw new Error(`Could not create download URL: ${error?.message}`);
-  return data.signedUrl;
+  const url = new URL(data.signedUrl);
+  url.searchParams.set("download", fileName);
+  return url.toString();
 }

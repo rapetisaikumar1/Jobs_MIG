@@ -91,7 +91,7 @@ test("the application folder is in the job's case file and staff can open the re
   await login(page, staff, "staff");
   await page.goto(`${jobUrl}/case-file`);
   // Case file lists one folder per application; open the folder.
-  await page.getByRole("link", { name: /MIG-APP-\d{6} John Smith/ }).first().click();
+  await page.getByRole("link", { name: "John Smith" }).first().click();
   await expect(page).toHaveURL(/\/admin\/case-files\/MIG-JOB-\d{6}\/MIG-APP-\d{6}$/);
   const download = page.waitForEvent("download");
   await page.getByRole("link", { name: "Download" }).first().click();

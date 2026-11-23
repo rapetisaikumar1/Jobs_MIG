@@ -272,10 +272,14 @@ Case files and folders are rows linked by foreign keys: Job → CaseFile (1:1) �
 ### Access control
 
 - Roles map to permissions (`src/modules/access-control/permissions.ts`), which are synced to the database by the seed.
-- **Permissions (18):**
+- **Permissions (23):**
   - Jobs: `job.view_all`, `job.create`, `job.edit`, `job.publish`, `job.close`
   - Applications: `application.view`, `application.update_status`, `application.assign`, `application.note`
   - Case files and documents: `case_file.view`, `document.view` (open and download resumes)
+  - Sources: `client.view`, `client.manage`
+  - Search: `search.global` (global search; results are still limited by every other permission)
+  - Exports: `job.export`, `case_file.export`, `application.export` (Super Admin only unless granted; each also needs its list's own permission)
+  - Audit Logs: `audit_log.view_all`, `audit_log.view_own`, `audit_log.export` (Super Admin only unless granted to another role)
   - Administration: `user.manage`, `role.manage`, `role.delete` (delete unused custom roles; built-in roles cannot be deleted)
 - **Staff users** are created directly in Admin → Users, with an initial password set by the admin; there are no invitation emails. Admins can set a new password on a user's page, and deactivating a user blocks their login immediately.
 - Without `job.view_all`, staff only see jobs they created (and those jobs' applications and case files), plus applications assigned to them.
@@ -299,9 +303,35 @@ Case files and folders are rows linked by foreign keys: Job → CaseFile (1:1) �
 
 ### Search
 
-- A keyword box uses weighted full-text search over names, titles, skills, employer, education, certifications and locations.
-- Structured filters use indexed columns and skill joins. All listed skills must match.
-- Application filters (status, job, applied date) match on the same in-scope application.
+**Global search** (admin top bar, ⌘K / Ctrl K, and `/admin/search`; code in `src/modules/search`):
+
+- Sections: jobs, candidates, applications, case files, documents, sources, users and roles. Each needs the same permissions as the pages it links to, plus `search.global` to search at all.
+- Every query is ANDed with the existing scope (`jobScopeWhere`, `applicationScopeWhere`). Results, counts, links and filter choices never include anything outside it.
+- Only fields the user's pages show are searched, because a match on a hidden field would reveal it. Candidates have no page of their own: they are found through applications the user can open, and their background (titles, employer, skills, experience) is matched on the snapshot submitted with the application, never on the live profile. Job filters reached through an application apply only to jobs in the user's job scope.
+- Every word must match. An active filter hides sections that don't have that information. Filters the user may not use are dropped from the URL before any query runs.
+
+**Job portal and list pages** keep their own keyword boxes and filters.
+
+### Exports
+
+Jobs, Case files and Applications can be exported to Excel or CSV (`src/modules/export`).
+
+- An export is exactly what the list shows over all its pages: the same scope and filter query, and only fields that module's pages show to the same user (no Source column without `client.view`).
+- The file is built completely before anything is sent, and its audit entry is written first. More than 100,000 records are refused with a message, never cut short.
+- The Excel writer (`spreadsheet.ts`) is small and uses only Node's zlib. Text that a spreadsheet would run as a formula is neutralized in CSV and stored as plain text in Excel.
+
+### Audit Logs
+
+Admin → Audit Logs (`src/modules/audit`) answers who did what, when, and whether it worked.
+
+- Successful changes are recorded in the **same transaction** as the change, so one can't be saved without the other. Failures are recorded by `runAction` (give a new action an audit intent); sign-in, sign-out and password events, which happen in Supabase Auth, right after they happen.
+- The user always comes from the session. Names and roles are copied as they were at the time, with no foreign keys.
+- Database triggers refuse UPDATE, DELETE and TRUNCATE on `audit_logs`, also for the app's own connection (only deliberate DDL by the database owner could lift that); RLS is on with no policies and the Supabase API roles have no grants.
+- Never stored: passwords, tokens, note and description text, and the values of candidates' personal details (only which fields changed).
+- A refused attempt is stored without the record's name, so a user's own log can't reveal records they can't open.
+- It records what goes through this app. Calls made straight to Supabase Auth with the public key (outside the app) are in Supabase's own auth logs.
+- `npm run db:seed` resets built-in roles to their defaults in code, as before, and now records it.
+- Form validation messages, anonymous calls and page views (except opening documents) are not recorded.
 
 ### Rate limiting
 
@@ -320,6 +350,6 @@ A Postgres fixed-window counter (no Redis) covers sign-in, registration, passwor
 - **Countries:** jobs are limited to the United States and Canada. Candidates may be located elsewhere (country "Other", with international phone numbers).
 - **Work authorization:** only a country and a general status are collected. No immigration documents or ID numbers.
 - **Internal candidates:** a portal login is never created automatically. Recruiters must record a consent or representation basis when adding a candidate to a job.
-- **Removed by request:** client management, the audit log and in-app privacy requests (migration `20261104000000_remove_clients_audit_privacy`), recruitment groups (migration `20261105000000_remove_groups`), and the built-in Candidate role (migration `20261106000000_remove_candidate_role`; candidates are identified by their account type, which is what keeps them out of the admin portal). Jobs are no longer linked to a client. Candidates send access, correction or deletion requests to the privacy email shown on the privacy notice, and staff handle them manually. The included privacy notice is a template and does not establish legal compliance (PIPEDA, Quebec Law 25, provincial PIPA, US state laws).
+- **Removed by request:** client management, the original audit log (since replaced by Audit Logs) and in-app privacy requests (migration `20261104000000_remove_clients_audit_privacy`), recruitment groups (migration `20261105000000_remove_groups`), and the built-in Candidate role (migration `20261106000000_remove_candidate_role`; candidates are identified by their account type, which is what keeps them out of the admin portal). Jobs are no longer linked to a client. Candidates send access, correction or deletion requests to the privacy email shown on the privacy notice, and staff handle them manually. The included privacy notice is a template and does not establish legal compliance (PIPEDA, Quebec Law 25, provincial PIPA, US state laws).
 - **Out of scope by design:** AI screening or ranking, workflow builders, duplicate-merge tooling, extra search infrastructure.
 - **Dependency advisories (at time of writing):** `npm audit` reports issues only in build-time or dev tooling (PostCSS bundled inside Next's build, Prisma CLI's config loader, ESLint's `minimatch`). None of these ship in the runtime bundle.

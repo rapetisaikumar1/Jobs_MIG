@@ -14,13 +14,13 @@ const LINKS = [
 export function CandidateNav() {
   const pathname = usePathname();
   return (
-    <nav className="-mb-px flex gap-6 overflow-x-auto" aria-label="Candidate">
+    <nav className="-mb-px flex gap-4 sm:gap-6 overflow-x-auto" aria-label="Candidate">
       {LINKS.map((link) => (
         <Link
           key={link.href}
           href={link.href}
           className={cn(
-            "flex items-center gap-1.5 whitespace-nowrap border-b-2 py-3 text-sm font-medium",
+            "flex items-center gap-1.5 whitespace-nowrap border-b-2 py-3 text-[13px] sm:text-sm font-medium",
             pathname.startsWith(link.href) ? "border-primary text-foreground" : "border-transparent text-muted-foreground hover:text-foreground",
           )}
         >

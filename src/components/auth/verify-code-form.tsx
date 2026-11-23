@@ -7,10 +7,10 @@ import { MailCheck } from "lucide-react";
 import type { z } from "zod";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Field } from "@/components/forms/field";
+import { Field, fieldAria } from "@/components/forms/field";
 import { FormAlert } from "@/components/forms/form-alert";
 import { applyServerErrors } from "@/components/forms/form-utils";
-import { verifyEmailCodeSchema } from "@/modules/auth/schemas";
+import { verifyEmailCodeSchema, type registerSchema } from "@/modules/auth/schemas";
 import { resendVerificationAction, verifyEmailCodeAction } from "@/modules/auth/actions";
 
 type Values = z.input<typeof verifyEmailCodeSchema>;
@@ -24,6 +24,7 @@ const RESEND_COOLDOWN_SECONDS = 60;
 export function VerifyCodeForm({
   email,
   next,
+  signup,
   onBack,
   backLabel = "Use a different email",
   initialCooldown = RESEND_COOLDOWN_SECONDS,
@@ -31,6 +32,8 @@ export function VerifyCodeForm({
   email: string;
   /** Job-portal path to continue to after verification (validated again on the server). */
   next?: string;
+  /** The sign-up form, saved once the code proves the email is theirs. */
+  signup?: z.input<typeof registerSchema>;
   onBack?: () => void;
   backLabel?: string;
   /** Seconds before "Resend code" is enabled (0 when no code was just sent). */
@@ -52,7 +55,7 @@ export function VerifyCodeForm({
   const onSubmit = handleSubmit(async (values) => {
     setError(null);
     setNotice(null);
-    const result = await verifyEmailCodeAction(values, next);
+    const result = await verifyEmailCodeAction(values, next, signup);
     // On success the action redirects; we only get here on failure.
     if (result && !result.ok) {
       setError(result.error);
@@ -73,7 +76,7 @@ export function VerifyCodeForm({
   }
 
   return (
-    <form onSubmit={onSubmit} className="space-y-5" noValidate>
+    <form method="post" onSubmit={onSubmit} className="space-y-5" noValidate>
       <div className="flex items-start gap-3 rounded-lg border bg-muted/40 p-3 text-sm">
         <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-background text-foreground shadow-xs">
           <MailCheck className="size-4" aria-hidden />
@@ -87,13 +90,14 @@ export function VerifyCodeForm({
       <Field id="code" label="Verification code" required error={formState.errors.code?.message}>
         <Input
           id="code"
+          {...fieldAria("code", formState.errors.code?.message)}
           inputMode="numeric"
           autoComplete="one-time-code"
           autoFocus
           maxLength={12}
           placeholder="123456"
           className="h-12 text-center font-mono text-xl tracking-[0.4em] placeholder:tracking-[0.4em]"
-          aria-invalid={!!formState.errors.code}
+         
           {...register("code")}
         />
       </Field>

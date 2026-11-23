@@ -13,6 +13,7 @@ import { PageHeader } from "@/components/shared/page-header";
 import { Pagination, redirectPastLastPage } from "@/components/shared/pagination";
 import { RowActionsMenu, type RowAction } from "@/components/shared/row-actions-menu";
 import { ApplicationStatusBadge, JobStatusBadge } from "@/components/shared/status-badges";
+import { cutText } from "@/lib/utils";
 import { fullName } from "@/lib/format";
 import { param, parsePage, type SearchParams } from "@/lib/pagination";
 import { getViewerTimeZone } from "@/lib/request";
@@ -28,7 +29,7 @@ export default async function JobFoldersPage({ params, searchParams }: { params:
   const ctx = await requireStaff(PERMISSIONS.CASE_FILE_VIEW);
   const sp = await searchParams;
   const page = parsePage(sp.page);
-  const q = param(sp, "q")?.slice(0, 100);
+  const q = cutText(param(sp, "q") ?? "", 100) || undefined;
   const { jobId } = await params;
   const [data, tz] = await Promise.all([getCaseFile(ctx, jobId, q, page, CASE_FOLDER_PAGE_SIZE), getViewerTimeZone()]);
   if (!data) notFound();
@@ -63,7 +64,7 @@ export default async function JobFoldersPage({ params, searchParams }: { params:
         toolbar={
           <LiveSearchForm className="flex gap-2">
             <Input name="q" defaultValue={q} placeholder="Search name, email, ID, skill" className="w-full sm:w-80" aria-label="Search folders" />
-            <Button type="submit" variant="outline" size="icon" aria-label="Search"><Search /></Button>
+            <Button type="submit" variant="outline" size="icon" className="shrink-0" aria-label="Search"><Search /></Button>
           </LiveSearchForm>
         }
         summary={
@@ -104,7 +105,7 @@ export default async function JobFoldersPage({ params, searchParams }: { params:
                         href={href}
                         title={`${folder.displayId} — ${fullName(app.candidate)}`}
                         secondary={<>{app.displayId} · {folder.displayId}</>}
-                        className="max-w-[calc(100vw-8.5rem)] sm:max-w-[16rem] 2xl:max-w-[26rem]"
+                        className="max-w-[calc(100vw-8.5rem)] sm:max-w-[16rem] xl:max-w-[22rem] 2xl:max-w-[26rem]"
                       />
                       {/* Phones: the status column is hidden, so show the badge here. */}
                       <div className="mt-1 pl-12 sm:hidden"><ApplicationStatusBadge status={app.status} /></div>

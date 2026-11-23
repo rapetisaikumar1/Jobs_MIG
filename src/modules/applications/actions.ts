@@ -30,7 +30,7 @@ export async function applyForJobAction(values: ApplyFormValues): Promise<Action
     revalidatePath("/candidate", "layout");
     revalidatePath(`/jobs/${result.jobDisplayId}`);
     return ok({ displayId: result.displayId }, "Application submitted.");
-  });
+  }, { by: "candidate", module: "applications", action: "CREATE", attempt: "apply for a job" });
 }
 
 export async function updateApplicationStatusAction(values: z.input<typeof statusUpdateSchema>): Promise<ActionResult> {
@@ -41,7 +41,7 @@ export async function updateApplicationStatusAction(values: z.input<typeof statu
     await updateApplicationStatus(ctx, parsed.data);
     revalidatePath("/admin", "layout");
     return ok(undefined, "Status updated.");
-  });
+  }, { by: "staff", module: "applications", action: "STATUS_CHANGE", attempt: "change the status of an application", entityId: values?.applicationId });
 }
 
 export async function addApplicationNoteAction(values: z.input<typeof applicationNoteSchema>): Promise<ActionResult> {
@@ -52,5 +52,5 @@ export async function addApplicationNoteAction(values: z.input<typeof applicatio
     await addApplicationNote(ctx, parsed.data.applicationId, parsed.data.body);
     revalidatePath("/admin", "layout");
     return ok(undefined, "Note added.");
-  });
+  }, { by: "staff", module: "applications", action: "NOTE", attempt: "add a note to an application", entityId: values?.applicationId });
 }

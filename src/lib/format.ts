@@ -78,6 +78,22 @@ export function calendarDateIn(timeZone: string, now = new Date()): string {
   }).format(now);
 }
 
+/** The instant a calendar date ("YYYY-MM-DD") starts in a time zone, e.g. for date-range filters. */
+export function zonedDayStart(date: string, timeZone: string, addDays = 0): Date {
+  const utcMidnight = new Date(`${date}T00:00:00.000Z`).getTime() + addDays * 86_400_000;
+  // How far the zone's wall clock is ahead of UTC at an instant.
+  const offset = (instant: number) => {
+    const parts = new Intl.DateTimeFormat("en-US", {
+      timeZone, hourCycle: "h23", year: "numeric", month: "numeric", day: "numeric", hour: "numeric", minute: "numeric", second: "numeric",
+    }).formatToParts(new Date(instant));
+    const n = (type: string) => Number(parts.find((p) => p.type === type)!.value);
+    return Date.UTC(n("year"), n("month") - 1, n("day"), n("hour"), n("minute"), n("second")) - instant;
+  };
+  // Second pass corrects days on which the clocks change.
+  const guess = utcMidnight - offset(utcMidnight);
+  return new Date(utcMidnight - offset(guess));
+}
+
 export function isDeadlinePassed(deadline: Date | string | null | undefined, now = new Date()): boolean {
   if (!deadline) return false;
   return toDateInputValue(deadline) < calendarDateIn(DEADLINE_TIME_ZONE, now);

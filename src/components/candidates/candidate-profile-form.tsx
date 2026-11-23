@@ -5,7 +5,7 @@ import { Controller, useForm, type UseFormRegisterReturn } from "react-hook-form
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Button } from "@/components/ui/button";
 import { Checkbox, Input, Select, Textarea } from "@/components/ui/input";
-import { Field, FormSection } from "@/components/forms/field";
+import { Field, FormSection, fieldAria } from "@/components/forms/field";
 import { FormAlert } from "@/components/forms/form-alert";
 import { applyServerErrors, errorMessage } from "@/components/forms/form-utils";
 import { RegionSelect } from "@/components/forms/region-select";
@@ -97,24 +97,24 @@ export function CandidateProfileForm({
   );
 
   return (
-    <form onSubmit={onSubmit} className="space-y-8" noValidate>
+    <form method="post" onSubmit={onSubmit} className="space-y-8" noValidate>
       <FormAlert error={error} success={success} />
 
       <FormSection title="Personal information" description="Your email address is your sign-in and cannot be changed here.">
         <Field id="firstName" label="First name" required error={err("firstName")}>
-          <Input id="firstName" {...register("firstName")} />
+          <Input id="firstName" {...fieldAria("firstName", err("firstName"))} {...register("firstName")} />
         </Field>
         <Field id="lastName" label="Last name" required error={err("lastName")}>
-          <Input id="lastName" {...register("lastName")} />
+          <Input id="lastName" {...fieldAria("lastName", err("lastName"))} {...register("lastName")} />
         </Field>
         <Field id="phone" label="Phone" required error={err("phone")} hint="US/Canada: (416) 555-0100 · other: +44 20 7946 0958">
-          <Input id="phone" type="tel" {...register("phone")} />
+          <Input id="phone" {...fieldAria("phone", err("phone"))} type="tel" {...register("phone")} />
         </Field>
         <Field id="alternatePhone" label="Alternate phone" error={err("alternatePhone")}>
-          <Input id="alternatePhone" type="tel" {...register("alternatePhone")} />
+          <Input id="alternatePhone" {...fieldAria("alternatePhone", err("alternatePhone"))} type="tel" {...register("alternatePhone")} />
         </Field>
         <Field id="country" label="Country" required error={err("country")}>
-          <Select id="country" {...register("country", { onChange: () => setValue("state", "") })}>
+          <Select id="country" {...fieldAria("country", err("country"))} {...register("country", { onChange: () => setValue("state", "") })}>
             <Options labels={COUNTRY_LABELS} />
           </Select>
         </Field>
@@ -122,41 +122,41 @@ export function CandidateProfileForm({
           <RegionSelect id="state" country={country} invalid={!!err("state")} {...register("state")} />
         </Field>
         <Field id="city" label="City" error={err("city")}>
-          <Input id="city" {...register("city")} />
+          <Input id="city" {...fieldAria("city", err("city"))} {...register("city")} />
         </Field>
         <Field id="postalCode" label="ZIP / Postal code" error={err("postalCode")}>
-          <Input id="postalCode" {...register("postalCode")} />
+          <Input id="postalCode" {...fieldAria("postalCode", err("postalCode"))} {...register("postalCode")} />
         </Field>
         <Field id="linkedinUrl" label="LinkedIn profile URL" error={err("linkedinUrl")} className="sm:col-span-2">
-          <Input id="linkedinUrl" type="url" placeholder="https://www.linkedin.com/in/…" {...register("linkedinUrl")} />
+          <Input id="linkedinUrl" {...fieldAria("linkedinUrl", err("linkedinUrl"))} type="url" placeholder="https://www.linkedin.com/in/…" {...register("linkedinUrl")} />
         </Field>
       </FormSection>
 
       <FormSection title="Professional information">
         <Field id="professionalTitle" label="Professional title" error={err("professionalTitle")} hint="e.g. Senior Java Developer">
-          <Input id="professionalTitle" {...register("professionalTitle")} />
+          <Input id="professionalTitle" {...fieldAria("professionalTitle", err("professionalTitle"))} {...register("professionalTitle")} />
         </Field>
         <Field id="currentTitle" label="Current job title" error={err("currentTitle")}>
-          <Input id="currentTitle" {...register("currentTitle")} />
+          <Input id="currentTitle" {...fieldAria("currentTitle", err("currentTitle"))} {...register("currentTitle")} />
         </Field>
         <Field id="currentEmployer" label="Current employer" error={err("currentEmployer")}>
-          <Input id="currentEmployer" {...register("currentEmployer")} />
+          <Input id="currentEmployer" {...fieldAria("currentEmployer", err("currentEmployer"))} {...register("currentEmployer")} />
         </Field>
         <Field id="highestQualification" label="Highest qualification" error={err("highestQualification")}>
-          <Select id="highestQualification" {...register("highestQualification")}>
+          <Select id="highestQualification" {...fieldAria("highestQualification", err("highestQualification"))} {...register("highestQualification")}>
             <Options labels={QUALIFICATION_LABELS} empty="Select" />
           </Select>
         </Field>
         <Field id="totalExperienceYears" label="Total experience (years)" error={err("totalExperienceYears")}>
-          <Input id="totalExperienceYears" type="number" min={0} max={60} step={0.5} {...register("totalExperienceYears")} />
+          <Input id="totalExperienceYears" {...fieldAria("totalExperienceYears", err("totalExperienceYears"))} type="number" min={0} max={60} step={0.5} {...register("totalExperienceYears")} />
         </Field>
         <Field id="relevantExperienceYears" label="Relevant experience (years)" error={err("relevantExperienceYears")}>
-          <Input id="relevantExperienceYears" type="number" min={0} max={60} step={0.5} {...register("relevantExperienceYears")} />
+          <Input id="relevantExperienceYears" {...fieldAria("relevantExperienceYears", err("relevantExperienceYears"))} type="number" min={0} max={60} step={0.5} {...register("relevantExperienceYears")} />
         </Field>
         {tagField("primarySkills", "Primary skills", "Your strongest skills. Press Enter after each.", skillSuggestions)}
         {tagField("secondarySkills", "Secondary skills", undefined, skillSuggestions)}
         <Field id="education" label="Education" error={err("education")} hint="Degree, institution, year" className="sm:col-span-2">
-          <Textarea id="education" rows={3} {...register("education")} />
+          <Textarea id="education" {...fieldAria("education", err("education"))} rows={3} {...register("education")} />
         </Field>
         {tagField("certifications", "Certifications", "e.g. AWS Certified Solutions Architect")}
       </FormSection>
@@ -171,34 +171,34 @@ export function CandidateProfileForm({
           <CheckboxGroup labels={EMPLOYMENT_TYPE_LABELS} registration={register("preferredEmploymentTypes")} />
         </Field>
         <Field id="expectedCompensation" label="Expected salary / hourly rate" error={err("expectedCompensation")}>
-          <Input id="expectedCompensation" type="number" min={0} step="any" {...register("expectedCompensation")} />
+          <Input id="expectedCompensation" {...fieldAria("expectedCompensation", err("expectedCompensation"))} type="number" min={0} step="any" {...register("expectedCompensation")} />
         </Field>
         <Field id="compensationType" label="Pay type" error={err("compensationType")}>
-          <Select id="compensationType" {...register("compensationType")}>
+          <Select id="compensationType" {...fieldAria("compensationType", err("compensationType"))} {...register("compensationType")}>
             <Options labels={COMPENSATION_TYPE_LABELS} empty="Select" />
           </Select>
         </Field>
         <Field id="currency" label="Currency" error={err("currency")}>
-          <Select id="currency" {...register("currency")}>
+          <Select id="currency" {...fieldAria("currency", err("currency"))} {...register("currency")}>
             <Options labels={CURRENCY_LABELS} empty="Select" />
           </Select>
         </Field>
         <Field id="noticePeriodDays" label="Notice period (days)" error={err("noticePeriodDays")} hint="0 if available immediately">
-          <Input id="noticePeriodDays" type="number" min={0} max={365} {...register("noticePeriodDays")} />
+          <Input id="noticePeriodDays" {...fieldAria("noticePeriodDays", err("noticePeriodDays"))} type="number" min={0} max={365} {...register("noticePeriodDays")} />
         </Field>
         <Field id="availableFrom" label="Available from" error={err("availableFrom")}>
-          <Input id="availableFrom" type="date" {...register("availableFrom")} />
+          <Input id="availableFrom" {...fieldAria("availableFrom", err("availableFrom"))} type="date" {...register("availableFrom")} />
         </Field>
       </FormSection>
 
       <FormSection title="Work authorization" description="Only a general status is collected. Never upload immigration documents.">
         <Field id="workAuthCountry" label="Country" error={err("workAuthCountry")}>
-          <Select id="workAuthCountry" {...register("workAuthCountry")}>
+          <Select id="workAuthCountry" {...fieldAria("workAuthCountry", err("workAuthCountry"))} {...register("workAuthCountry")}>
             <Options labels={{ US: COUNTRY_LABELS.US, CA: COUNTRY_LABELS.CA }} empty="Select" />
           </Select>
         </Field>
         <Field id="workAuthStatus" label="Status" error={err("workAuthStatus")}>
-          <Select id="workAuthStatus" {...register("workAuthStatus")}>
+          <Select id="workAuthStatus" {...fieldAria("workAuthStatus", err("workAuthStatus"))} {...register("workAuthStatus")}>
             <Options labels={WORK_AUTH_STATUS_LABELS} empty="Select" />
           </Select>
         </Field>

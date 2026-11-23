@@ -54,7 +54,7 @@ export function JobMetaLine({ job, className }: { job: JobMetaFields; className?
       {place && (
         <span className="inline-flex min-w-0 items-center gap-1" title={states.length > 1 ? formatRegionNames(job.country, states) : undefined}>
           {!remote && <MapPin className="size-3.5 shrink-0" aria-hidden />}
-          {place}
+          <span className="min-w-0 [overflow-wrap:anywhere]">{place}</span>
         </span>
       )}
       {items.map((item, i) => (

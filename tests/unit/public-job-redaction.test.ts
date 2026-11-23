@@ -105,6 +105,8 @@ describe("location search parsing", () => {
     expect(parseLocationQuery("Austin, TX")).toEqual({ city: "Austin", regions: ["TX"], regionOnly: true });
     expect(parseLocationQuery("Toronto, Ontario, Canada")).toEqual({ city: "Toronto", regions: ["ON"], regionOnly: true });
     expect(parseLocationQuery("ON")).toEqual({ city: null, regions: ["ON"], regionOnly: false });
+    expect(parseLocationQuery("Ontario, Canada")).toEqual(parseLocationQuery("Ontario"));
+    expect(parseLocationQuery("Washington, United States")).toEqual(parseLocationQuery("Washington"));
     expect(parseLocationQuery("Seattle")).toEqual({ city: "Seattle", regions: [], regionOnly: false });
     expect(parseLocationQuery("Washington").regions).toEqual(["WA"]);
   });

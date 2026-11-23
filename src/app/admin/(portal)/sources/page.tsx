@@ -32,7 +32,7 @@ export default async function ClientsPage({ searchParams }: { searchParams: Prom
   const params = await searchParams;
   const page = parsePage(params.page);
   const statusParam = param(params, "status");
-  const status = statusParam && statusParam in CLIENT_STATUS_FILTERS ? (statusParam as ClientStatusFilter) : undefined;
+  const status = statusParam && Object.hasOwn(CLIENT_STATUS_FILTERS, statusParam) ? (statusParam as ClientStatusFilter) : undefined;
   const filters = { q: param(params, "q"), status };
   const [{ total, clients }, tz] = await Promise.all([listClients(ctx, filters, page), getViewerTimeZone()]);
   const notice = param(params, "notice");

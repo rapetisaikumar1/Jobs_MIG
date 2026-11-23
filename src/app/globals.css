@@ -68,6 +68,7 @@
   }
   html {
     -webkit-text-size-adjust: 100%;
+    scroll-padding-top: 5rem; /* the sticky header must not cover a focused field */
   }
   body {
     background: var(--color-background);
@@ -88,6 +89,7 @@
 
 /* Long-form text entered by staff (job descriptions) keeps its line breaks. */
 .prose-text {
+  overflow-wrap: anywhere;
   white-space: pre-line;
   line-height: 1.7;
 }

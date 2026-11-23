@@ -23,11 +23,11 @@ export default async function HomePage() {
       <section className="relative z-10 border-b bg-surface">
         <div className="bg-grid pointer-events-none absolute inset-0 [mask-image:linear-gradient(to_bottom,black,transparent)]" aria-hidden />
         <div className="relative mx-auto grid max-w-6xl gap-10 px-4 py-14 sm:py-20 lg:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)] lg:items-center">
-          <div>
+          <div className="min-w-0">
             <p className="inline-flex items-center gap-2 rounded-full border bg-background px-3 py-1 text-xs font-medium text-muted-foreground shadow-xs">
               <span className="inline-block size-1.5 rounded-full bg-brand" aria-hidden /> {total} open {total === 1 ? "role" : "roles"} across the US &amp; Canada
             </p>
-            <h1 className="mt-5 text-4xl font-semibold leading-[1.1] tracking-tight sm:text-5xl">
+            <h1 className="mt-5 text-[1.9rem] font-semibold min-[360px]:text-4xl leading-[1.1] tracking-tight sm:text-5xl">
               Find your next technology role with <span className="whitespace-nowrap">{siteConfig.name}</span>
             </h1>
             <p className="mt-4 max-w-xl text-lg text-muted-foreground">

@@ -16,9 +16,9 @@ export default async function CandidateLayout({ children }: { children: React.Re
       <div className="border-b bg-background">
         <div className="mx-auto max-w-6xl px-4 pt-7">
           <div className="flex flex-wrap items-center justify-between gap-4">
-            <div className="flex items-center gap-4">
+            <div className="flex min-w-0 items-center gap-4">
               <Avatar name={name} size="lg" />
-              <div>
+              <div className="min-w-0 [overflow-wrap:anywhere]">
                 <CandidateHeading firstName={profile.firstName} />
                 <p className="text-sm text-muted-foreground">{profile.email} · Candidate ID {profile.displayId}</p>
               </div>

@@ -1,6 +1,5 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import type { JobStatus } from "@prisma/client";
 import { Briefcase, FolderOpen } from "lucide-react";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Input, Select } from "@/components/ui/input";
@@ -12,13 +11,15 @@ import { JobStatusBadge } from "@/components/shared/status-badges";
 import { JOB_STATUS_LABELS, toOptions } from "@/config/options";
 import { formatJobPlace, formatRegionNames, jobStates } from "@/config/locations";
 import { formatDate } from "@/lib/format";
-import { DEFAULT_PAGE_SIZE, param, parsePage, type SearchParams } from "@/lib/pagination";
+import { DEFAULT_PAGE_SIZE, parsePage, type SearchParams } from "@/lib/pagination";
 import { getViewerTimeZone } from "@/lib/request";
 import { requireStaff } from "@/modules/access-control/context";
 import { PERMISSIONS } from "@/modules/access-control/permissions";
-import { listAdminJobs, parseClientFilter } from "@/modules/jobs/queries";
+import { listAdminJobs, parseAdminJobFilters } from "@/modules/jobs/queries";
 import { listClientOptions } from "@/modules/clients/queries";
 import { LiveSearchForm } from "@/components/forms/live-search-form";
+import { ExportButton } from "@/components/export/export-button";
+import { canExport, hasFilters } from "@/modules/export/catalog";
 import { CopyJobLinkButton } from "@/components/admin/copy-job-link";
 import { serverEnv } from "@/lib/env";
 
@@ -28,11 +29,9 @@ export default async function AdminJobsPage({ searchParams }: { searchParams: Pr
   const ctx = await requireStaff();
   const params = await searchParams;
   const page = parsePage(params.page);
-  const statusParam = param(params, "status");
-  const status = statusParam && statusParam in JOB_STATUS_LABELS ? (statusParam as JobStatus) : undefined;
   // Clients are internal: the Client column and filter are only for staff who may view clients.
   const canViewClients = ctx.can(PERMISSIONS.CLIENT_VIEW);
-  const filters = { q: param(params, "q"), status, client: parseClientFilter(ctx, param(params, "client")) };
+  const filters = parseAdminJobFilters(ctx, params);
   const [{ total, jobs }, tz, clients] = await Promise.all([
     listAdminJobs(ctx, filters, page),
     getViewerTimeZone(),
@@ -45,11 +44,16 @@ export default async function AdminJobsPage({ searchParams }: { searchParams: Pr
       <PageHeader
         title="Jobs"
         description={ctx.can(PERMISSIONS.JOB_VIEW_ALL) ? "All job requirements." : "Jobs you created."}
-        actions={ctx.can(PERMISSIONS.JOB_CREATE) && <Link href="/admin/jobs/new" className={buttonVariants()}>Create job</Link>}
+        actions={
+          <>
+            {canExport("jobs", ctx.can) && <ExportButton module="jobs" total={total} filtered={hasFilters("jobs", filters)} />}
+            {ctx.can(PERMISSIONS.JOB_CREATE) && <Link href="/admin/jobs/new" className={buttonVariants()}>Create job</Link>}
+          </>
+        }
       />
       <LiveSearchForm className="mb-5 flex flex-wrap items-center gap-2 rounded-xl border bg-card p-3 shadow-xs">
         <Input name="q" defaultValue={filters.q} placeholder="Job ID, title or city" className="max-w-xs" aria-label="Search jobs" />
-        <Select name="status" defaultValue={status ?? ""} className="w-40" aria-label="Status">
+        <Select name="status" defaultValue={filters.status ?? ""} className="w-40" aria-label="Status">
           <option value="">All statuses</option>
           {toOptions(JOB_STATUS_LABELS).map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
         </Select>
@@ -82,15 +86,15 @@ export default async function AdminJobsPage({ searchParams }: { searchParams: Pr
               {jobs.map((j) => (
                 <TR key={j.id}>
                   <TD className="hidden whitespace-nowrap text-muted-foreground lg:table-cell">{j.displayId}</TD>
-                  <TD className="min-w-40">
+                  <TD className="min-w-36 sm:min-w-40">
                     <Link href={`/admin/jobs/${j.displayId}`} className="block max-w-xs font-medium [overflow-wrap:anywhere] hover:underline 2xl:max-w-md">{j.title}</Link>
                     {/* Job ID and location columns are hidden below lg; show them here instead. */}
-                    <span className="block text-xs text-muted-foreground lg:hidden">
+                    <span className="block text-xs text-muted-foreground [overflow-wrap:anywhere] lg:hidden">
                       {j.displayId} · {j.workArrangement === "REMOTE" ? `Remote · ${formatJobPlace(j)}` : [j.city, jobStates(j).join(", ")].filter(Boolean).join(", ")}
                       <span className="sm:hidden"> · {j._count.applications} app{j._count.applications === 1 ? "" : "s"}</span>
                     </span>
                     {/* The Client column is hidden below xl, so show the client here. */}
-                    {j.client && <span className="block max-w-md truncate text-xs text-muted-foreground xl:hidden" title={j.client.name}>{j.client.name}</span>}
+                    {j.client && <span className="block text-xs text-muted-foreground [overflow-wrap:anywhere] md:max-w-md md:truncate xl:hidden" title={j.client.name}>{j.client.name}</span>}
                   </TD>
                   {canViewClients && (
                     <TD className="hidden xl:table-cell">
@@ -122,7 +126,7 @@ export default async function AdminJobsPage({ searchParams }: { searchParams: Pr
           </Table>
         </div>
       ) : (
-        <EmptyState icon={<Briefcase />} title="No jobs found" description="Adjust the filters, or create a new job." />
+        <EmptyState icon={<Briefcase />} title="No jobs found" description={ctx.can(PERMISSIONS.JOB_CREATE) ? "Adjust the filters, or create a new job." : "Adjust the filters."} />
       )}
       <Pagination basePath="/admin/jobs" params={params} page={page} pageSize={DEFAULT_PAGE_SIZE} total={total} />
     </>

@@ -15,5 +15,5 @@ export async function updateOwnProfileAction(values: CandidateSelfProfileFormVal
     await updateOwnProfile(ctx.profile.id, parsed.data);
     revalidatePath("/candidate", "layout");
     return ok(undefined, "Profile saved.");
-  });
+  }, { by: "candidate", module: "candidates", action: "UPDATE", attempt: "update their own profile" });
 }

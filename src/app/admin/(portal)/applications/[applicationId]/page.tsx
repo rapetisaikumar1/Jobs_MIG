@@ -43,6 +43,7 @@ export default async function ApplicationFolderPage({ params }: { params: Promis
   const snap = parseSnapshot(app.candidateSnapshot);
   const canUpdate = ctx.can(PERMISSIONS.APPLICATION_UPDATE_STATUS);
   const canNote = ctx.can(PERMISSIONS.APPLICATION_NOTE);
+  const canOpenCaseFile = ctx.can(PERMISSIONS.CASE_FILE_VIEW) && app.job.canOpen;
   const c = app.candidate;
 
   return (
@@ -51,13 +52,13 @@ export default async function ApplicationFolderPage({ params }: { params: Promis
         title={<span className="flex flex-wrap items-center gap-3"><Avatar name={fullName(c)} size="md" />{fullName(c)} <ApplicationStatusBadge status={app.status} /><span className="text-base font-normal text-muted-foreground">{app.displayId}</span></span>}
         description={
           <>
-            <Link href={`/admin/jobs/${app.job.displayId}`} className="hover:underline">{app.job.displayId} — {app.job.title}</Link> ·{" "}
+            {app.job.canOpen ? <Link href={`/admin/jobs/${app.job.displayId}`} className="hover:underline">{app.job.displayId} — {app.job.title}</Link> : <>{app.job.displayId} — {app.job.title}</>} ·{" "}
             {/* Internal only: getApplicationFolder returns the client only to staff who may view clients. */}
             {app.job.client && <>Source <Link href={`/admin/sources/${app.job.client.id}`} className="hover:underline">{app.job.client.name}</Link> ·{" "}</>}
-            {ctx.can(PERMISSIONS.CASE_FILE_VIEW) ? <Link href={`/admin/case-files/${app.job.displayId}`} className="hover:underline">Case file {app.job.caseFile?.displayId}</Link> : <>Case file {app.job.caseFile?.displayId}</>} · Folder {app.folder?.displayId}
+            {canOpenCaseFile ? <Link href={`/admin/case-files/${app.job.displayId}`} className="hover:underline">Case file {app.job.caseFile?.displayId}</Link> : <>Case file {app.job.caseFile?.displayId}</>} · Folder {app.folder?.displayId}
           </>
         }
-        back={{ href: ctx.can(PERMISSIONS.CASE_FILE_VIEW) ? `/admin/case-files/${app.job.displayId}` : "/admin/applications", label: "Back" }}
+        back={{ href: canOpenCaseFile ? `/admin/case-files/${app.job.displayId}` : "/admin/applications", label: "Back" }}
       />
 
       <div className="grid gap-6 xl:grid-cols-[1fr_340px]">

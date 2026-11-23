@@ -77,11 +77,22 @@ export function DocumentUploader({
   }
 
   return (
-    <div>
+    <div className="relative">
+      <input
+        ref={inputRef}
+        id={id}
+        type="file"
+        className="peer sr-only"
+        accept={acceptAttribute(type)}
+        onChange={(e) => {
+          const file = e.target.files?.[0];
+          if (file) void handleFile(file);
+        }}
+      />
       <label
         htmlFor={id}
         className={cn(
-          "flex min-w-0 cursor-pointer items-center gap-3 rounded-md border border-dashed bg-background px-3 py-3 text-sm transition-colors hover:border-primary/50 hover:bg-muted/50",
+          "flex min-w-0 cursor-pointer peer-focus-visible:ring-2 peer-focus-visible:ring-ring peer-focus-visible:ring-offset-1 items-center gap-3 rounded-md border border-dashed bg-background px-3 py-3 text-sm transition-colors hover:border-primary/50 hover:bg-muted/50",
           invalid && "border-destructive",
           busy && "pointer-events-none opacity-70",
         )}
@@ -94,17 +105,6 @@ export function DocumentUploader({
           <span className="block text-xs text-muted-foreground">{allowedLabel(type)} · max 10 MB</span>
         </span>
       </label>
-      <input
-        ref={inputRef}
-        id={id}
-        type="file"
-        className="sr-only"
-        accept={acceptAttribute(type)}
-        onChange={(e) => {
-          const file = e.target.files?.[0];
-          if (file) void handleFile(file);
-        }}
-      />
       {error && <p className="mt-1 text-xs text-destructive">{error}</p>}
     </div>
   );
@@ -139,7 +139,7 @@ export function MultiDocumentUploader({
       ))}
       {value.length < max && (
         <DocumentUploader
-          id={`${id}-new`}
+          id={id}
           type={type}
           candidateId={candidateId}
           value={null}

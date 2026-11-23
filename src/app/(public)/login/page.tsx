@@ -6,13 +6,18 @@ import { AuthCard } from "@/components/auth/auth-card";
 import { LoginForm } from "@/components/auth/login-form";
 import { AuthDivider, GoogleButton } from "@/components/auth/google-button";
 import { param, type SearchParams } from "@/lib/pagination";
+import { safeNextPath } from "@/modules/auth/redirects";
 import { getAuthUser } from "@/modules/auth/session";
 
 export const metadata: Metadata = { title: "Sign in" };
 
 export default async function LoginPage({ searchParams }: { searchParams: Promise<SearchParams> }) {
   const params = await searchParams;
-  if (await getAuthUser()) redirect("/candidate/dashboard");
+  if (await getAuthUser()) {
+    // Already signed in: continue to where they were going (job portal paths only).
+    const target = safeNextPath(param(params, "next"), "/candidate/dashboard");
+    redirect(/^\/(candidate|jobs)(\/|\?|$)/.test(target) ? target : "/candidate/dashboard");
+  }
   const notice = param(params, "expired")
     ? "Your session has expired. Please sign in again."
     : param(params, "inactive")

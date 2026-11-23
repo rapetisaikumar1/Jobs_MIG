@@ -8,6 +8,7 @@ import {
   ClipboardList,
   FileSearch,
   FolderOpen,
+  ScrollText,
   ShieldCheck,
   UserCog,
   Users,
@@ -24,6 +25,7 @@ const ICONS = {
   users: UserCog,
   roles: ShieldCheck,
   clients: Building2,
+  auditLogs: ScrollText,
 };
 
 export type AdminNavItem = { href: string; label: string; icon: keyof typeof ICONS; section?: string };
@@ -44,7 +46,7 @@ export function AdminSidebar({ items }: { items: AdminNavItem[] }) {
         return (
           <div key={item.href} className="contents">
             {heading && (
-              <p className={cn("hidden px-3 pb-1.5 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground/80 lg:block", isFirstHeading ? "mt-1" : "mt-6")}>
+              <p className={cn("hidden px-3 pb-1.5 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground lg:block", isFirstHeading ? "mt-1" : "mt-6")}>
                 {heading}
               </p>
             )}

@@ -1,6 +1,6 @@
 import "server-only";
-import { openDeadlineCutoff } from "@/lib/format";
-import type { JobStatus } from "@prisma/client";
+import { openDeadlineCutoff, toDateInputValue } from "@/lib/format";
+import type { JobStatus, Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { AppError, ForbiddenError } from "@/lib/action-result";
 import type { StaffContext } from "@/modules/access-control/context";
@@ -8,6 +8,9 @@ import { PERMISSIONS, type Permission } from "@/modules/access-control/permissio
 import { assertJobAccess } from "@/modules/access-control/scope";
 import { replaceJobSkills } from "@/modules/candidates/skills";
 import type { JobInput } from "@/modules/jobs/schemas";
+import { COMPENSATION_TYPE_LABELS, COUNTRY_LABELS, EMPLOYMENT_TYPE_LABELS, JOB_STATUS_LABELS, WORK_ARRANGEMENT_LABELS } from "@/config/options";
+import { auditChanges, changedFields } from "@/modules/audit/changes";
+import { recordAudit, staffActor } from "@/modules/audit/record";
 
 function jobData(input: JobInput) {
   return {
@@ -33,6 +36,37 @@ function jobData(input: JobInput) {
     applicationDeadline: input.applicationDeadline ?? null,
   };
 }
+
+const auditJobInclude = { skills: { include: { skill: true } }, client: { select: { name: true } } } as const;
+
+/** A job as the audit logs describe it. */
+function jobAuditView(job: Prisma.JobGetPayload<{ include: typeof auditJobInclude }>) {
+  const skills = (type: "REQUIRED" | "PREFERRED") => job.skills.filter((s) => s.type === type).map((s) => s.skill.name).sort();
+  return {
+    Title: job.title,
+    Description: job.description,
+    Responsibilities: job.responsibilities,
+    "Required skills": skills("REQUIRED"),
+    "Preferred skills": skills("PREFERRED"),
+    "Minimum experience": job.minExperience,
+    "Maximum experience": job.maxExperience,
+    Education: job.education,
+    Country: COUNTRY_LABELS[job.country],
+    "States / provinces": job.states,
+    City: job.city,
+    "Work arrangement": WORK_ARRANGEMENT_LABELS[job.workArrangement],
+    "Employment type": EMPLOYMENT_TYPE_LABELS[job.employmentType],
+    "Compensation minimum": job.compensationMin?.toString(),
+    "Compensation maximum": job.compensationMax?.toString(),
+    Currency: job.currency,
+    "Compensation type": COMPENSATION_TYPE_LABELS[job.compensationType],
+    "Salary shown publicly": job.salaryPublic,
+    "Application deadline": toDateInputValue(job.applicationDeadline),
+    Source: job.client?.name,
+  };
+}
+
+const jobLabel = (job: { displayId: string; title: string }) => `${job.displayId} (${job.title})`;
 
 /** A client that is missing or inactive was picked on the job form. */
 export class InvalidJobClientError extends AppError {
@@ -74,6 +108,12 @@ export async function createJob(ctx: StaffContext, input: JobInput) {
       include: { caseFile: true },
     });
     await replaceJobSkills(tx, job.id, input.requiredSkills, input.preferredSkills);
+    const actor = staffActor(ctx);
+    await recordAudit(
+      tx,
+      { actor, module: "jobs", action: "CREATE", entityId: job.id, recordRef: job.displayId, recordName: job.title, description: `Created job ${jobLabel(job)}` },
+      { actor, module: "case-files", action: "CREATE", entityId: job.caseFile!.id, recordRef: job.caseFile!.displayId, recordName: job.title, description: `Case file ${job.caseFile!.displayId} created for job ${jobLabel(job)}` },
+    );
     return job;
   });
 }
@@ -84,8 +124,18 @@ export async function updateJob(ctx: StaffContext, jobId: string, input: JobInpu
   const current = await prisma.job.findUniqueOrThrow({ where: { id: jobId }, select: { clientId: true } });
   const clientId = await jobClientId(ctx, input.clientId, current.clientId);
   return prisma.$transaction(async (tx) => {
+    await tx.$executeRaw`SELECT 1 FROM jobs WHERE id = ${jobId}::uuid FOR UPDATE`; // "before" is what this edit replaces
+    const before = await tx.job.findUniqueOrThrow({ where: { id: jobId }, include: auditJobInclude });
     const job = await tx.job.update({ where: { id: jobId }, data: { ...jobData(input), clientId } });
     await replaceJobSkills(tx, jobId, input.requiredSkills, input.preferredSkills);
+    const after = await tx.job.findUniqueOrThrow({ where: { id: jobId }, include: auditJobInclude });
+    const changes = auditChanges(jobAuditView(before), jobAuditView(after), ["Description", "Responsibilities"]);
+    if (changes.length) {
+      await recordAudit(tx, {
+        actor: staffActor(ctx), module: "jobs", action: "UPDATE", entityId: job.id, recordRef: job.displayId, recordName: job.title,
+        description: `Updated ${changedFields(changes)} of job ${jobLabel(job)}`, changes,
+      });
+    }
     return job;
   });
 }
@@ -116,18 +166,26 @@ export async function changeJobStatus(ctx: StaffContext, jobId: string, action: 
   return prisma.$transaction(async (tx) => {
     await tx.$executeRaw`SELECT 1 FROM jobs WHERE id = ${jobId}::uuid FOR UPDATE`; // serialize transitions
     const job = await tx.job.findUniqueOrThrow({ where: { id: jobId } });
-    if (!rule.from.includes(job.status)) throw new AppError(`A ${job.status.toLowerCase()} job cannot be changed this way.`);
+    if (!rule.from.includes(job.status)) throw new AppError(`This job is ${JOB_STATUS_LABELS[job.status].toLowerCase()} and cannot be changed this way.`);
     const now = new Date();
+    // A draft archived before it was ever published goes back to draft: "Closed" jobs are public.
+    const to = action === "unarchive" && !job.publishedAt ? "DRAFT" : rule.to;
     if (rule.to === "PUBLISHED" && job.applicationDeadline && job.applicationDeadline < openDeadlineCutoff(now)) {
       throw new AppError("The application deadline has passed. Edit the job and set a future deadline (or clear it) before publishing.");
     }
     const updated = await tx.job.update({
       where: { id: jobId },
       data: {
-        status: rule.to,
+        status: to,
         publishedAt: rule.to === "PUBLISHED" ? (job.publishedAt ?? now) : undefined,
-        closedAt: rule.to === "CLOSED" ? now : rule.to === "PUBLISHED" ? null : undefined,
+        // Unarchiving keeps the date the job was really closed.
+        closedAt: to === "CLOSED" ? (action === "unarchive" ? (job.closedAt ?? now) : now) : rule.to === "PUBLISHED" ? null : undefined,
       },
+    });
+    await recordAudit(tx, {
+      actor: staffActor(ctx), module: "jobs", action: "STATUS_CHANGE", entityId: job.id, recordRef: job.displayId, recordName: job.title,
+      description: `Changed the status of job ${jobLabel(job)} from ${JOB_STATUS_LABELS[job.status]} to ${JOB_STATUS_LABELS[updated.status]}`,
+      changes: [{ field: "Status", before: JOB_STATUS_LABELS[job.status], after: JOB_STATUS_LABELS[updated.status] }],
     });
     return updated;
   });

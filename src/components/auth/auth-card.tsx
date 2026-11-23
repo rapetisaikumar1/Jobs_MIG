@@ -48,7 +48,7 @@ export function AuthCard({
     <div className="w-full max-w-md">
       <Card className="shadow-md">
         <CardHeader className="p-7 pb-4">
-          <CardTitle className="text-xl">{title}</CardTitle>
+          <CardTitle as="h1" className="text-xl">{title}</CardTitle>
           {description && <CardDescription>{description}</CardDescription>}
         </CardHeader>
         <CardContent className="p-7 pt-0">{children}</CardContent>

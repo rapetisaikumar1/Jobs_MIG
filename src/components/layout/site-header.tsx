@@ -5,7 +5,7 @@ import { MobileMenu } from "@/components/layout/mobile-menu";
 import { Avatar } from "@/components/shared/avatar";
 import { buttonVariants } from "@/components/ui/button";
 import { getAppUser, getAuthUser } from "@/modules/auth/session";
-import { logoutAction } from "@/modules/auth/actions";
+import { SignOutForm } from "@/components/auth/sign-out-form";
 
 async function getViewer() {
   const user = await getAuthUser().catch(() => null);
@@ -24,11 +24,11 @@ export async function SiteHeader() {
   ];
 
   const signOut = (
-    <form action={logoutAction.bind(null, "candidate")}>
+    <SignOutForm portal="candidate">
       <button type="submit" className={buttonVariants({ variant: "outline", size: "sm" })}>
         Sign out
       </button>
-    </form>
+    </SignOutForm>
   );
 
   return (

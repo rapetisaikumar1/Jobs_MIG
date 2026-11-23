@@ -26,6 +26,14 @@ Short runbook for staging and production. Configuration background is in the REA
    extension, which it creates (Supabase allows this). On a large `applications` table, build the
    index first with `CREATE INDEX CONCURRENTLY` and mark the migration applied with
    `prisma migrate resolve --applied 20261108000000_application_display_id_trgm`.
+   `20261123000000_global_search_permission` adds the `search.global` permission to every existing role, and the
+   top-bar search is hidden until it has run. Until the new build is live, don't save roles and don't run the
+   seed or `create-super-admin` from an older build: older code doesn't know the permission and removes it. If that
+   happens, run the migration's SQL again (it is safe to repeat).
+   `20261124000000_audit_logs` **must** be applied before the new build: changes and their audit entries are saved
+   together, so without the table every create or update fails. The previous build runs fine on the migrated
+   database. `20261125000000_export_permissions` adds the export permissions to Super Admin. The advice
+   about older builds above applies to the `audit_log.*` and `*.export` permissions too (Super Admin gets them back from `npm run db:seed` with the new build).
 4. First deploy only: `npm run setup:storage`, `npm run db:seed` (roles and permissions), and
    `npm run create-super-admin -- ...`.
 5. Deploy: on Vercel, push the release; otherwise `npm run build && npm start` per instance.

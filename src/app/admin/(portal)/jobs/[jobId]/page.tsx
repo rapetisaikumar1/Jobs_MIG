@@ -124,7 +124,7 @@ export default async function AdminJobPage({ params, searchParams }: { params: P
                   <h3 className="mb-2 font-semibold">Responsibilities</h3>
                   <ul className="space-y-1.5">
                     {job.responsibilities.split(/\n+/).map((l) => l.replace(/^\s*[-*•]\s*/, "").trim()).filter(Boolean).map((item, i) => (
-                      <li key={i} className="flex gap-2.5"><span className="mt-2 size-1.5 shrink-0 rounded-full bg-foreground/40" aria-hidden />{item}</li>
+                      <li key={i} className="flex gap-2.5"><span className="mt-2 size-1.5 shrink-0 rounded-full bg-foreground/40" aria-hidden /><span className="min-w-0 [overflow-wrap:anywhere]">{item}</span></li>
                     ))}
                   </ul>
                 </div>
@@ -136,7 +136,7 @@ export default async function AdminJobPage({ params, searchParams }: { params: P
             </CardContent>
           </Card>
           {ctx.can(PERMISSIONS.APPLICATION_VIEW) && (
-            <Card>
+            <Card className="overflow-hidden">
               <CardHeader><CardTitle>Applications ({applications.length})</CardTitle></CardHeader>
               <CardContent className="px-0 pb-0">
                 {applications.length ? (

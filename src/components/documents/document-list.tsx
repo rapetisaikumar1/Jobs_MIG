@@ -31,7 +31,7 @@ export function DocumentList({ documents, emptyText = "No documents.", canOpen =
           <span className="flex min-w-0 items-center gap-2">
             <FileText className="size-4 shrink-0 text-muted-foreground" aria-hidden />
             <span className="min-w-0">
-              <span className="block truncate font-medium">{doc.fileName}</span>
+              <span className="block truncate font-medium" title={doc.fileName}>{doc.fileName}</span>
               <span className="text-xs text-muted-foreground">
                 {DOCUMENT_TYPE_LABELS[doc.type]} · {formatFileSize(doc.sizeBytes)}
               </span>

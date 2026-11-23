@@ -54,7 +54,7 @@ export const candidateProfileFields = {
   preferredJobTitles: stringList(10, 120),
   preferredLocations: stringList(10, 120),
   preferredWorkArrangements: z.array(z.enum(enumValues(WORK_ARRANGEMENT_LABELS))).max(3).default([]),
-  preferredEmploymentTypes: z.array(z.enum(enumValues(EMPLOYMENT_TYPE_LABELS))).max(3).default([]),
+  preferredEmploymentTypes: z.array(z.enum(enumValues(EMPLOYMENT_TYPE_LABELS))).max(enumValues(EMPLOYMENT_TYPE_LABELS).length).default([]),
   expectedCompensation: optionalNumber(0, 10_000_000),
   compensationType: optionalEnum(enumValues(COMPENSATION_TYPE_LABELS)),
   currency: optionalEnum(enumValues(CURRENCY_LABELS)),

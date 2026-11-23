@@ -165,7 +165,7 @@ export function RegionMultiSelect({ id, country, value, onChange, onBlur, invali
               <button
                 type="button"
                 data-chip-remove
-                className="rounded-sm text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
+                className="-m-1 shrink-0 p-1.5 rounded-sm text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
                 onClick={() => {
                   toggle(r.code);
                   // The chip disappears: move focus somewhere stable inside the field.
@@ -206,7 +206,7 @@ export function RegionMultiSelect({ id, country, value, onChange, onBlur, invali
               <span aria-hidden>{`Add or remove ${noun}`}</span>
             </span>
           ) : (
-            <span className="truncate text-muted-foreground/70">{regions.length ? summary : "Select a country first"}</span>
+            <span className="truncate text-muted-foreground">{regions.length ? summary : "Select a country first"}</span>
           )}
           <ChevronDown className={cn("size-4 shrink-0 text-muted-foreground transition-transform", open && "rotate-180")} aria-hidden />
         </button>
@@ -238,7 +238,7 @@ export function RegionMultiSelect({ id, country, value, onChange, onBlur, invali
               onKeyDown={onSearchKeyDown}
               placeholder={`Search ${noun}`}
               autoComplete="off"
-              className="h-10 w-full bg-transparent text-sm outline-none placeholder:text-muted-foreground/70"
+              className="h-10 w-full bg-transparent text-sm outline-none placeholder:text-muted-foreground"
             />
             {query && (
               <button type="button" onClick={() => { setQuery(""); setActive(0); searchRef.current?.focus(); }} aria-label="Clear search" className="text-muted-foreground hover:text-foreground">

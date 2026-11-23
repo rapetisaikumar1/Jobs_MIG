@@ -4,6 +4,7 @@ import { NextResponse } from "next/server";
 import type { SupabaseClient, User as AuthUser } from "@supabase/supabase-js";
 import { prisma } from "@/lib/prisma";
 import { serverEnv } from "@/lib/env";
+import { recordLogin, recordRefusedLogin } from "@/modules/audit/auth-events";
 import { ensureCandidateAccount } from "@/modules/auth/provisioning";
 
 /**
@@ -108,14 +109,17 @@ export async function finishGoogleSignIn(supabase: SupabaseClient, authUser: Aut
   const to = (path: string) => NextResponse.redirect(new URL(path, origin));
   const existing = await prisma.user.findUnique({ where: { id: authUser.id }, select: { type: true } });
   if (existing?.type === "STAFF") {
+    await recordRefusedLogin(authUser.id, "candidate", "Staff accounts can't sign in to the job portal.");
     await supabase.auth.signOut({ scope: "local" });
     return to("/login?error=staff");
   }
   const account = await ensureCandidateAccount(authUser);
   if (!account || !account.isActive) {
+    await recordRefusedLogin(authUser.id, "candidate", "The account is deactivated.");
     await supabase.auth.signOut({ scope: "local" });
     return to("/login?inactive=1");
   }
+  await recordLogin(account.id, "candidate", " with Google");
   // First Google sign-in: send them to complete the profile (phone, location, skills).
   return to(existing ? next : "/candidate/profile?welcome=1");
 }

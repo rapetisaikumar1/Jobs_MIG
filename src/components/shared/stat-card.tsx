@@ -16,10 +16,10 @@ export function StatCard({
   hint?: string;
 }) {
   const body = (
-    <Card className="flex h-full items-center gap-4 p-5 transition-all hover:border-foreground/20 hover:shadow-md">
-      {icon && <span className="flex size-11 shrink-0 items-center justify-center rounded-lg border bg-surface [&_svg]:size-5">{icon}</span>}
+    <Card className="flex h-full items-center gap-3 p-4 sm:gap-4 sm:p-5 transition-all hover:border-foreground/20 hover:shadow-md">
+      {icon && <span className="flex size-9 shrink-0 sm:size-11 items-center justify-center rounded-lg border bg-surface [&_svg]:size-5">{icon}</span>}
       <div className="min-w-0">
-        <p className="text-sm text-muted-foreground">{label}</p>
+        <p className="text-xs text-muted-foreground min-[380px]:text-sm">{label}</p>
         <p className="text-2xl font-semibold tabular-nums leading-tight">
           {typeof value === "number" ? value.toLocaleString("en-US") : value}
         </p>

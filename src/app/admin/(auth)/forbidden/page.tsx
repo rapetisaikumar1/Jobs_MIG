@@ -1,7 +1,10 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { ShieldAlert } from "lucide-react";
 import { buttonVariants } from "@/components/ui/button";
 import { getStaffContext } from "@/modules/access-control/context";
+
+export const metadata: Metadata = { title: "Access denied" };
 
 export default async function ForbiddenPage() {
   const staff = await getStaffContext();

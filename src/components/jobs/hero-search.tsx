@@ -25,6 +25,7 @@ export function HeroSearch() {
   React.useEffect(() => {
     if (!q.trim() && !location.trim()) {
       setResults(null);
+      setLoading(false);
       return;
     }
     const controller = new AbortController();
@@ -61,6 +62,7 @@ export function HeroSearch() {
   const showPanel = open && (q.trim() || location.trim()) && results !== null;
 
   function onKeyDown(e: React.KeyboardEvent) {
+    if (e.key === "Escape") setOpen(false);
     if (!results?.jobs.length) return;
     if (e.key === "ArrowDown") {
       e.preventDefault();
@@ -72,8 +74,6 @@ export function HeroSearch() {
     } else if (e.key === "Enter" && active >= 0) {
       e.preventDefault();
       router.push(`/jobs/${results.jobs[active].displayId}`);
-    } else if (e.key === "Escape") {
-      setOpen(false);
     }
   }
 

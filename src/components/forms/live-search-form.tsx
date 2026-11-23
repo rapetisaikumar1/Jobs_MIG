@@ -6,6 +6,8 @@ import { Loader2 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 const TYPING_DELAY_MS = 300;
+/** How long an older query of ours may still arrive after a newer one. */
+const LATE_MS = 1500;
 
 /**
  * GET search/filter form whose results update while the user types.
@@ -19,17 +21,30 @@ export function LiveSearchForm({ className, children }: { className?: string; ch
   const searchParams = useSearchParams();
   const [pending, startTransition] = React.useTransition();
   const timer = React.useRef<ReturnType<typeof setTimeout>>(undefined);
-  // Every query string this form has written. URL updates can land late and out of order while
-  // the user keeps typing; one of ours arriving must never reset the fields (that dropped
-  // characters). Only a URL change from elsewhere ("Clear" link, back button) resets them.
-  const pushed = React.useRef<Set<string>>(new Set([searchParams.toString()]));
-  const typing = React.useRef(false);
+  // Queries this form has written to the URL, and when each arrived there. They can land late and
+  // out of order while the user keeps typing; one of ours arriving must never reset the fields
+  // (that dropped characters). Any other URL change ("Clear" link, sidebar, back button) does,
+  // including a return to a query this form wrote earlier.
+  const written = React.useRef(new Map<string, number | null>());
   const [resetKey, setResetKey] = React.useState(0);
   const current = searchParams.toString();
+  const seen = React.useRef(current);
 
   React.useEffect(() => {
-    if (pushed.current.has(current) || typing.current) return;
-    pushed.current = new Set([current]);
+    if (seen.current === current) return;
+    seen.current = current;
+    const now = Date.now();
+    const landed = written.current.get(current);
+    if (landed === null || (landed !== undefined && now - landed < LATE_MS)) {
+      // Ours. Earlier ones that never arrived were superseded, or may still arrive in a moment.
+      for (const [query, at] of written.current) {
+        if (at === null) written.current.set(query, now);
+        if (query === current) break;
+      }
+      return;
+    }
+    clearTimeout(timer.current);
+    written.current.clear();
     setResetKey((k) => k + 1);
   }, [current]);
 
@@ -37,17 +52,15 @@ export function LiveSearchForm({ className, children }: { className?: string; ch
 
   function run(form: HTMLFormElement, delay: number) {
     clearTimeout(timer.current);
-    typing.current = delay > 0;
     timer.current = setTimeout(() => {
-      typing.current = false;
       const params = new URLSearchParams();
       for (const [key, value] of new FormData(form)) {
         if (typeof value === "string" && value.trim() !== "") params.append(key, value.trim());
       }
       const qs = params.toString();
       if (qs === current) return;
-      if (pushed.current.size > 50) pushed.current = new Set([current]);
-      pushed.current.add(qs);
+      written.current.delete(qs); // last in order again
+      written.current.set(qs, null);
       startTransition(() => router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false }));
     }, delay);
   }
