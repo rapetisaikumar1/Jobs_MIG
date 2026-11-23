@@ -9,7 +9,7 @@ describe("portal routing", () => {
   });
 
   it("leaves the admin portal, auth routes, APIs and static files alone", () => {
-    for (const path of ["/admin", "/admin/jobs", "/admin/login", "/auth/confirm", "/auth/signout", "/api/admin/suggest", "/_next/data/x.json", "/robots.txt", "/brand/mig-logo.svg"]) {
+    for (const path of ["/admin", "/admin/jobs", "/admin/login", "/auth/confirm", "/auth/signout", "/api/admin/search", "/_next/data/x.json", "/robots.txt", "/brand/mig-logo.svg"]) {
       expect(isJobPortalPath(path), path).toBe(false);
     }
   });

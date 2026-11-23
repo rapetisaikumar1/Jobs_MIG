@@ -1,9 +1,14 @@
 import "server-only";
+import { likeText } from "@/lib/utils";
+import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import { AppError, ForbiddenError } from "@/lib/action-result";
 import type { StaffContext } from "@/modules/access-control/context";
-import { ALL_PERMISSIONS, LOCKED_ROLE_KEYS, SYSTEM_ROLE_KEYS, type Permission } from "@/modules/access-control/permissions";
+import { ALL_PERMISSIONS, LOCKED_ROLE_KEYS, PERMISSION_DESCRIPTIONS, SYSTEM_ROLE_KEYS, type Permission } from "@/modules/access-control/permissions";
+import { auditChanges, changedFields } from "@/modules/audit/changes";
+import { recordAudit, recordAuditSafely, staffActor, type AuditEntry } from "@/modules/audit/record";
+import { fullName } from "@/lib/format";
 
 // ----- Privilege containment -----
 // Anyone other than a Super Admin may only hand out, or manage accounts holding, permissions
@@ -36,6 +41,14 @@ async function permissionCodesOfUser(userId: string): Promise<string[]> {
   return rows.map((r) => r.permission.code);
 }
 
+// ----- Audit entries -----
+
+const userRecord = (u: { id: string; email: string; firstName: string; lastName: string }) => ({
+  module: "users" as const, entityId: u.id, recordRef: u.email, recordName: fullName(u),
+});
+const roleRecord = (r: { id: string; name: string }) => ({ module: "roles" as const, entityId: r.id, recordName: r.name });
+const list = (names: string[]) => [...names].sort().join(", ");
+
 // ----- Staff users -----
 
 async function validateRoleAssignment(ctx: StaffContext, roleIds: string[]) {
@@ -57,8 +70,8 @@ async function assertCanManageAccount(ctx: StaffContext, userId: string) {
   assertWithinOwnPermissions(ctx, await permissionCodesOfUser(userId), "Only a Super Admin can manage an account with more permissions than your own.");
 }
 
-async function countOtherActiveSuperAdmins(excludeUserId: string) {
-  return prisma.user.count({
+async function countOtherActiveSuperAdmins(excludeUserId: string, db: Prisma.TransactionClient | typeof prisma = prisma) {
+  return db.user.count({
     where: {
       id: { not: excludeUserId },
       type: "STAFF",
@@ -66,6 +79,12 @@ async function countOtherActiveSuperAdmins(excludeUserId: string) {
       roles: { some: { role: { key: SYSTEM_ROLE_KEYS.SUPER_ADMIN } } },
     },
   });
+}
+
+/** In a transaction that takes away a Super Admin: two at the same moment can't both be "not the last". */
+async function assertNotLastSuperAdmin(tx: Prisma.TransactionClient, userId: string) {
+  await tx.$executeRaw`SELECT 1 FROM roles WHERE key = ${SYSTEM_ROLE_KEYS.SUPER_ADMIN} FOR NO KEY UPDATE`;
+  if ((await countOtherActiveSuperAdmins(userId, tx)) === 0) throw new AppError("At least one active Super Admin is required.");
 }
 
 async function loadStaffTarget(ctx: StaffContext, userId: string) {
@@ -89,7 +108,7 @@ export async function createStaffUser(
   ctx: StaffContext,
   input: { email: string; firstName: string; lastName: string; password: string; roleIds: string[] },
 ) {
-  await validateRoleAssignment(ctx, input.roleIds);
+  const roles = await validateRoleAssignment(ctx, input.roleIds);
   if (await prisma.user.findUnique({ where: { email: input.email } })) {
     throw new AppError("A user with this email already exists.");
   }
@@ -103,15 +122,23 @@ export async function createStaffUser(
   if (error || !data.user) throw new AppError(error ? authErrorMessage(error) : "Could not create the login.");
 
   try {
-    return await prisma.user.create({
-      data: {
-        id: data.user.id,
-        email: input.email,
-        firstName: input.firstName,
-        lastName: input.lastName,
-        type: "STAFF",
-        roles: { create: [...new Set(input.roleIds)].map((roleId) => ({ roleId })) },
-      },
+    return await prisma.$transaction(async (tx) => {
+      const user = await tx.user.create({
+        data: {
+          id: data.user.id,
+          email: input.email,
+          firstName: input.firstName,
+          lastName: input.lastName,
+          type: "STAFF",
+          roles: { create: [...new Set(input.roleIds)].map((roleId) => ({ roleId })) },
+        },
+      });
+      const roleNames = list(roles.map((r) => r.name));
+      await recordAudit(tx, {
+        actor: staffActor(ctx), ...userRecord(user), action: "CREATE", description: `Created user ${fullName(user)} (${user.email}) with role ${roleNames}`,
+        changes: [{ field: "Roles", before: null, after: roleNames }],
+      });
+      return user;
     });
   } catch (dbError) {
     // Keep Supabase Auth and the application database consistent.
@@ -144,16 +171,34 @@ export async function updateStaffUser(
   }
 
   await prisma.$transaction(async (tx) => {
-    await tx.user.update({ where: { id: target.id }, data: { firstName: input.firstName, lastName: input.lastName } });
+    if (isSuperAdmin && !remainsSuperAdmin && target.isActive) await assertNotLastSuperAdmin(tx, target.id);
+    // Locked, then compared: concurrent edits are recorded as what each one really replaced.
+    await tx.$executeRaw`SELECT 1 FROM users WHERE id = ${target.id}::uuid FOR UPDATE`;
+    const previous = await tx.user.findUniqueOrThrow({ where: { id: target.id }, include: { roles: { include: { role: true } } } });
+    const user = await tx.user.update({ where: { id: target.id }, data: { firstName: input.firstName, lastName: input.lastName } });
     await tx.userRole.deleteMany({ where: { userId: target.id } });
     await tx.userRole.createMany({ data: [...new Set(input.roleIds)].map((roleId) => ({ userId: target.id, roleId })) });
+
+    const actor = staffActor(ctx);
+    const entries: AuditEntry[] = [];
+    const changes = auditChanges({ "First name": previous.firstName, "Last name": previous.lastName }, { "First name": user.firstName, "Last name": user.lastName });
+    if (changes.length) entries.push({ actor, ...userRecord(user), action: "UPDATE", description: `Updated ${changedFields(changes)} of user ${fullName(user)}`, changes });
+    const ids = (values: string[]) => [...values].sort().join();
+    if (ids(previous.roles.map((r) => r.roleId)) !== ids(roles.map((r) => r.id))) {
+      const [before, after] = [list(previous.roles.map((r) => r.role.name)), list(roles.map((r) => r.name))];
+      entries.push({
+        actor, ...userRecord(user), action: "ROLE_ASSIGN", description: `Changed the roles of user ${fullName(user)} from ${before || "none"} to ${after}`,
+        changes: [{ field: "Roles", before: before || null, after }],
+      });
+    }
+    await recordAudit(tx, ...entries);
   });
 }
 
 /** Deactivation blocks the account in Supabase Auth (revoking sessions) and in the app. */
 export async function setStaffUserActive(ctx: StaffContext, userId: string, active: boolean) {
   if (userId === ctx.user.id) throw new AppError("You cannot change the status of your own account.");
-  const { isSuperAdmin } = await loadStaffTarget(ctx, userId);
+  const { target, isSuperAdmin } = await loadStaffTarget(ctx, userId);
   if (isSuperAdmin && !ctx.isSuperAdmin) throw new ForbiddenError("Only a Super Admin can change a Super Admin account.");
   await assertCanManageAccount(ctx, userId);
   if (!active && isSuperAdmin && (await countOtherActiveSuperAdmins(userId)) === 0) {
@@ -162,7 +207,23 @@ export async function setStaffUserActive(ctx: StaffContext, userId: string, acti
 
   const { error } = await supabaseAdmin().auth.admin.updateUserById(userId, { ban_duration: active ? "none" : "876000h" });
   if (error) throw new AppError(`Could not update the login: ${error.message}`);
-  await prisma.user.update({ where: { id: userId }, data: { isActive: active } });
+  const save = prisma.$transaction(async (tx) => {
+    if (!active && isSuperAdmin) await assertNotLastSuperAdmin(tx, userId);
+    await tx.$executeRaw`SELECT 1 FROM users WHERE id = ${userId}::uuid FOR UPDATE`;
+    const previous = await tx.user.findUniqueOrThrow({ where: { id: userId }, select: { isActive: true } });
+    await tx.user.update({ where: { id: userId }, data: { isActive: active } });
+    // Always recorded: the login itself was just blocked or unblocked.
+    const label = (on: boolean) => (on ? "Active" : "Deactivated");
+    await recordAudit(tx, {
+      actor: staffActor(ctx), ...userRecord(target), action: active ? "ACTIVATE" : "DEACTIVATE", description: `${active ? "Reactivated" : "Deactivated"} user ${fullName(target)}`,
+      changes: auditChanges({ Status: label(previous.isActive) }, { Status: label(active) }),
+    });
+  });
+  await save.catch(async (dbError) => {
+    // Keep Supabase Auth and the application database consistent.
+    await supabaseAdmin().auth.admin.updateUserById(userId, { ban_duration: target.isActive ? "none" : "876000h" }).catch(() => undefined);
+    throw dbError;
+  });
 }
 
 /** Account recovery: an admin sets a new password for a staff user directly. */
@@ -173,6 +234,7 @@ export async function setStaffUserPassword(ctx: StaffContext, userId: string, pa
   if (!target.isActive) throw new AppError("Reactivate the user before setting a password.");
   const { error } = await supabaseAdmin().auth.admin.updateUserById(userId, { password });
   if (error) throw new AppError(error.code === "weak_password" ? "The password is too weak." : `Could not set the password: ${error.message}`);
+  await recordAuditSafely({ actor: staffActor(ctx), ...userRecord(target), action: "PASSWORD_CHANGE", description: `Set a new password for user ${fullName(target)}` });
 }
 
 // ----- Roles -----
@@ -189,13 +251,19 @@ export async function saveRole(
   }
   // Role names must be unique regardless of letter case ("Recruiter" vs "RECRUITER").
   const sameName = await prisma.role.findFirst({
-    where: { name: { equals: input.name.trim(), mode: "insensitive" }, ...(roleId ? { NOT: { id: roleId } } : {}) },
+    where: { name: { equals: likeText(input.name.trim()), mode: "insensitive" }, ...(roleId ? { NOT: { id: roleId } } : {}) },
   });
   if (sameName) throw new AppError(`A role named "${sameName.name}" already exists.`);
   const permissions = await prisma.permission.findMany({ where: { code: { in: input.permissions.filter(isKnownPermission) } } });
   assertWithinOwnPermissions(ctx, permissions.map((p) => p.code), "You can only give a role permissions you have yourself.");
 
   return prisma.$transaction(async (tx) => {
+    let before: { name: string; description: string | null; codes: string[] } | null = null;
+    if (roleId) {
+      await tx.$executeRaw`SELECT 1 FROM roles WHERE id = ${roleId}::uuid FOR UPDATE`;
+      const current = await tx.role.findUniqueOrThrow({ where: { id: roleId }, include: { permissions: { select: { permission: { select: { code: true } } } } } });
+      before = { name: current.name, description: current.description, codes: current.permissions.map((p) => p.permission.code).filter(isKnownPermission) };
+    }
     const role = roleId
       ? await tx.role.update({ where: { id: roleId }, data: { name: input.name, description: input.description ?? null } })
       : await tx.role.create({ data: { name: input.name, description: input.description ?? null } });
@@ -203,6 +271,34 @@ export async function saveRole(
     if (permissions.length) {
       await tx.rolePermission.createMany({ data: permissions.map((p) => ({ roleId: role.id, permissionId: p.id })) });
     }
+
+    const actor = staffActor(ctx);
+    const codes = permissions.map((p) => p.code).filter(isKnownPermission);
+    const describe = (codes: string[]) => list(codes.filter(isKnownPermission).map((c) => PERMISSION_DESCRIPTIONS[c]));
+    const entries: AuditEntry[] = [];
+    if (!before) {
+      entries.push({
+        actor, ...roleRecord(role), action: "CREATE", description: `Created role ${role.name} with ${codes.length} permission${codes.length === 1 ? "" : "s"}`,
+        changes: codes.length ? [{ field: "Permissions", before: null, after: describe(codes) }] : [],
+      });
+    } else {
+      const changes = auditChanges({ Name: before.name, Description: before.description }, { Name: role.name, Description: role.description });
+      if (changes.length) entries.push({ actor, ...roleRecord(role), action: "UPDATE", description: `Updated ${changedFields(changes)} of role ${role.name}`, changes });
+      const had = before.codes;
+      const added = codes.filter((c) => !had.includes(c));
+      const removed = had.filter((c) => !codes.includes(c as Permission));
+      if (added.length || removed.length) {
+        entries.push({
+          actor, ...roleRecord(role), action: "PERMISSION_CHANGE",
+          description: `Changed the permissions of role ${role.name}: ${[added.length && `${added.length} added`, removed.length && `${removed.length} removed`].filter(Boolean).join(", ")}`,
+          changes: [
+            ...(added.length ? [{ field: "Permissions added", before: null, after: describe(added) }] : []),
+            ...(removed.length ? [{ field: "Permissions removed", before: describe(removed), after: null }] : []),
+          ],
+        });
+      }
+    }
+    await recordAudit(tx, ...entries);
     return role;
   });
 }
@@ -215,7 +311,10 @@ export async function deleteRole(ctx: StaffContext, roleId: string) {
     const n = role._count.users;
     throw new AppError(`This role is assigned to ${n} user${n === 1 ? "" : "s"}. Remove it from them before deleting it.`);
   }
-  await prisma.role.delete({ where: { id: roleId } });
+  await prisma.$transaction(async (tx) => {
+    await tx.role.delete({ where: { id: roleId } });
+    await recordAudit(tx, { actor: staffActor(ctx), ...roleRecord(role), action: "DELETE", description: `Deleted role ${role.name}` });
+  });
   return role;
 }
 

@@ -57,11 +57,14 @@ export async function updateSession(request: NextRequest) {
     return redirect;
   };
 
-  if (!user && (isAdminArea || isCandidateArea)) {
+  // Server actions authorize themselves and answer with a message the form can show ("Your session
+  // has expired"); a redirect would leave the form with a response it can't read.
+  const isAction = request.method === "POST" && request.headers.has("next-action");
+  if (!user && !isAction && (isAdminArea || isCandidateArea)) {
     const url = request.nextUrl.clone();
     url.pathname = isAdminArea ? "/admin/login" : "/login";
     url.search = "";
-    url.searchParams.set("next", path);
+    url.searchParams.set("next", path + request.nextUrl.search);
     return redirectTo(url);
   }
 

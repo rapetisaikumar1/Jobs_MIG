@@ -2,6 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import type { EmailOtpType } from "@supabase/supabase-js";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { prisma } from "@/lib/prisma";
+import { recordOwnAuthEvent } from "@/modules/audit/auth-events";
 import { safeNextPath } from "@/modules/auth/redirects";
 
 /**
@@ -27,6 +28,8 @@ export async function GET(request: NextRequest) {
   }
 
   if (!userId) return NextResponse.redirect(new URL("/login?error=link", origin));
+
+  await recordOwnAuthEvent(userId, "LOGIN", type === "recovery" || next.includes("reset-password") ? "Signed in with a password reset link" : "Signed in with an email link");
 
   // Staff links (password recovery, invitations) finish on the admin portal, never the job portal.
   if (!next.startsWith("/admin/")) {

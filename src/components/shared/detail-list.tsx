@@ -28,7 +28,7 @@ export function TagList({ items, empty = "—" }: { items: string[]; empty?: str
   return (
     <div className="flex flex-wrap gap-1.5">
       {items.map((item) => (
-        <span key={item} className="rounded-md border bg-muted px-2 py-0.5 text-xs">
+        <span key={item} className="rounded-md border bg-muted px-2 py-0.5 text-xs [overflow-wrap:anywhere]">
           {item}
         </span>
       ))}

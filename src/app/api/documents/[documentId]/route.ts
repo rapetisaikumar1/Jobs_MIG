@@ -4,6 +4,7 @@ import { uuid } from "@/lib/validation";
 import { getStaffContext } from "@/modules/access-control/context";
 import { PERMISSIONS } from "@/modules/access-control/permissions";
 import { applicationScopeWhere } from "@/modules/access-control/scope";
+import { candidateActor, recordAuditSafely, staffActor, type AuditEntry } from "@/modules/audit/record";
 import { getCandidateContext } from "@/modules/auth/session";
 import { createSignedDownloadUrl } from "@/modules/documents/storage";
 
@@ -26,22 +27,39 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
 
   const doc = await prisma.document.findUnique({ where: { id: parsedId.data } });
   if (!doc || doc.status !== "ACTIVE") return deny(404);
+  const inline = request.nextUrl.searchParams.get("inline") === "1" && doc.mimeType === "application/pdf";
 
   const staff = await getStaffContext();
+  let opened: AuditEntry | null = null;
   if (staff) {
-    if (!staff.can(PERMISSIONS.DOCUMENT_VIEW) || !staff.can(PERMISSIONS.APPLICATION_VIEW)) return deny(403);
-    if (!doc.applicationId) return deny(403);
-    const inScope = await prisma.application.count({
+    const entry = { actor: staffActor(staff), module: "case-files" as const, action: "DOWNLOAD" as const, entityId: doc.id };
+    // The document's name is left out: a refusal must not reveal it in the user's own log.
+    const refuse = async () => {
+      await recordAuditSafely({ ...entry, status: "FAILED", description: "Tried to open a document", reason: "You do not have access to this document." });
+      return deny(403);
+    };
+    if (!staff.can(PERMISSIONS.DOCUMENT_VIEW) || !staff.can(PERMISSIONS.APPLICATION_VIEW)) return refuse();
+    if (!doc.applicationId) return refuse();
+    const application = await prisma.application.findFirst({
       where: { AND: [{ id: doc.applicationId }, applicationScopeWhere(staff)] },
+      select: { displayId: true },
     });
-    if (!inScope) return deny(403);
+    if (!application) return refuse();
+    opened = { ...entry, recordRef: application.displayId, recordName: doc.fileName, description: `${inline ? "Viewed" : "Downloaded"} ${doc.fileName} from application ${application.displayId}` };
   } else {
     const candidate = await getCandidateContext();
-    if (!candidate || doc.candidateId !== candidate.profile.id) return deny(403);
+    if (!candidate) return deny(403);
+    if (doc.candidateId !== candidate.profile.id) {
+      await recordAuditSafely({
+        actor: candidateActor(candidate.user), module: "case-files", action: "DOWNLOAD", status: "FAILED", entityId: doc.id,
+        description: "Tried to open a document", reason: "You do not have access to this document.",
+      });
+      return deny(403);
+    }
   }
 
-  const inline = request.nextUrl.searchParams.get("inline") === "1" && doc.mimeType === "application/pdf";
   const url = await createSignedDownloadUrl(doc.storagePath, doc.fileName, 60);
+  if (opened) await recordAuditSafely(opened);
   // Supabase adds ?download=<name> to force a download; strip it to open PDFs in the browser.
   const target = new URL(url);
   if (inline) target.searchParams.delete("download");

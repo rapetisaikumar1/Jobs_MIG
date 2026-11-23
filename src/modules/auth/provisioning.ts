@@ -2,7 +2,8 @@ import "server-only";
 import { Prisma, type Country, type User } from "@prisma/client";
 import type { User as AuthUser } from "@supabase/supabase-js";
 import { prisma } from "@/lib/prisma";
-import { normalizePhone } from "@/lib/format";
+import { fullName, normalizePhone } from "@/lib/format";
+import { candidateActor, recordAudit } from "@/modules/audit/record";
 import { refreshCandidateSearchVector } from "@/modules/candidates/search-vector";
 
 /** Metadata stored on the Supabase Auth user at registration. */
@@ -71,6 +72,10 @@ export async function ensureCandidateAccount(authUser: AuthUser): Promise<User |
       if (unclaimed) {
         if (unclaimed.userId) throw new Error("Candidate profile is already linked to another account");
         await tx.candidateProfile.update({ where: { id: unclaimed.id }, data: { userId: user.id } });
+        await recordAudit(tx, {
+          actor: candidateActor(user), module: "candidates", action: "CREATE", entityId: unclaimed.id, recordRef: unclaimed.displayId, recordName: fullName(user),
+          description: `Created a candidate account and linked it to existing profile ${unclaimed.displayId}`,
+        });
         return { user, profileId: unclaimed.id };
       }
 
@@ -84,6 +89,10 @@ export async function ensureCandidateAccount(authUser: AuthUser): Promise<User |
           phone: normalizePhone(meta.phone),
           country,
         },
+      });
+      await recordAudit(tx, {
+        actor: candidateActor(user), module: "candidates", action: "CREATE", entityId: profile.id, recordRef: profile.displayId, recordName: fullName(user),
+        description: `Created a candidate account: profile ${profile.displayId}`,
       });
       return { user, profileId: profile.id };
     });

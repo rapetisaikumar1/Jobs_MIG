@@ -91,7 +91,9 @@ export function matchRegions(term: string): string[] {
  * regions [TX]; "Texas" → regions [TX] (or a city called Texas); "Toronto" → city only.
  */
 export function parseLocationQuery(location: string): { city: string | null; regions: string[]; regionOnly: boolean } {
-  const parts = location.split(",").map((p) => p.trim()).filter(Boolean);
+  let parts = location.split(",").map((p) => p.trim()).filter(Boolean);
+  // "Ontario, Canada": the country (as the job cards show it) says nothing the region doesn't.
+  if (parts.length === 2 && /^(canada|united states|usa|us)$/i.test(parts[1]) && matchRegions(parts[0]).length) parts = parts.slice(0, 1);
   if (!parts.length) return { city: null, regions: [], regionOnly: false };
   if (parts.length === 1) {
     // A bare state / province code ("TX", "ON") means that region, not every city containing "on".

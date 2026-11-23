@@ -1,11 +1,13 @@
 import "server-only";
 import type { ApplicationStatus, Prisma } from "@prisma/client";
+import { cutText, likeText } from "@/lib/utils";
 import { prisma } from "@/lib/prisma";
-import { pageArgs } from "@/lib/pagination";
+import { pageArgs, param, type SearchParams } from "@/lib/pagination";
+import { APPLICATION_STATUS_LABELS } from "@/config/options";
 import type { StaffContext } from "@/modules/access-control/context";
 import { PERMISSIONS } from "@/modules/access-control/permissions";
-import { applicationScopeWhere } from "@/modules/access-control/scope";
-import { clientFilterWhere, jobClientSelect, visibleClient, type ClientFilter } from "@/modules/jobs/queries";
+import { applicationScopeWhere, canOpenJob } from "@/modules/access-control/scope";
+import { clientFilterWhere, jobClientSelect, parseClientFilter, visibleClient, type ClientFilter } from "@/modules/jobs/queries";
 
 // ----- Candidate portal (never exposes internal notes or status history) -----
 
@@ -84,7 +86,7 @@ const KEYWORD_ID_LIMIT = 5_000;
  * Falls back to the plain relation filter when a keyword matches too many rows.
  */
 async function applicationKeywordWhere(ctx: StaffContext, q: string): Promise<Prisma.ApplicationWhereInput> {
-  const contains = { contains: q, mode: "insensitive" } as const;
+  const contains = { contains: likeText(q), mode: "insensitive" } as const;
   // The job's client name is searched too, but only for staff who may view clients.
   const jobMatch: Prisma.JobWhereInput = ctx.can(PERMISSIONS.CLIENT_VIEW)
     ? { OR: [{ title: contains }, { client: { name: contains } }] }
@@ -93,7 +95,7 @@ async function applicationKeywordWhere(ctx: StaffContext, q: string): Promise<Pr
   const words = q.split(/\s+/).filter(Boolean);
   const fullName: Prisma.CandidateProfileWhereInput[] =
     words.length > 1
-      ? [{ AND: words.map((w) => ({ OR: [{ firstName: { contains: w, mode: "insensitive" as const } }, { lastName: { contains: w, mode: "insensitive" as const } }] })) }]
+      ? [{ AND: words.map((w) => ({ OR: [{ firstName: { contains: likeText(w), mode: "insensitive" as const } }, { lastName: { contains: likeText(w), mode: "insensitive" as const } }] })) }]
       : [];
   const [candidates, jobs] = await Promise.all([
     prisma.candidateProfile.findMany({
@@ -124,8 +126,20 @@ async function applicationKeywordWhere(ctx: StaffContext, q: string): Promise<Pr
   };
 }
 
-export async function listApplications(ctx: StaffContext, filters: ApplicationListFilters, page: number) {
-  const where: Prisma.ApplicationWhereInput = {
+/** The applications list's filters from its URL (also used by the export). */
+export function parseApplicationFilters(ctx: StaffContext, params: SearchParams): ApplicationListFilters {
+  const status = param(params, "status");
+  return {
+    q: cutText(param(params, "q") ?? "", 100) || undefined,
+    status: status && Object.hasOwn(APPLICATION_STATUS_LABELS, status) ? (status as ApplicationStatus) : undefined,
+    job: cutText(param(params, "job") ?? "", 30) || undefined,
+    client: parseClientFilter(ctx, param(params, "client")),
+  };
+}
+
+/** Applications in the user's scope that match the filters (the list and the export use the same query). */
+export async function applicationsWhere(ctx: StaffContext, filters: ApplicationListFilters): Promise<Prisma.ApplicationWhereInput> {
+  return {
     AND: [
       applicationScopeWhere(ctx),
       filters.status ? { status: filters.status } : {},
@@ -134,11 +148,17 @@ export async function listApplications(ctx: StaffContext, filters: ApplicationLi
       filters.q ? await applicationKeywordWhere(ctx, filters.q) : {},
     ],
   };
+}
+
+export const applicationsOrder: Prisma.ApplicationOrderByWithRelationInput[] = [{ appliedAt: "desc" }, { id: "desc" }];
+
+export async function listApplications(ctx: StaffContext, filters: ApplicationListFilters, page: number) {
+  const where = await applicationsWhere(ctx, filters);
   const [total, rows] = await Promise.all([
     prisma.application.count({ where }),
     prisma.application.findMany({
       where,
-      orderBy: [{ appliedAt: "desc" }, { id: "desc" }],
+      orderBy: applicationsOrder,
       ...pageArgs(page),
       select: {
         id: true,
@@ -146,12 +166,12 @@ export async function listApplications(ctx: StaffContext, filters: ApplicationLi
         status: true,
         appliedAt: true,
         candidate: { select: { displayId: true, firstName: true, lastName: true } },
-        job: { select: { displayId: true, title: true, caseFile: { select: { displayId: true } }, client: jobClientSelect } },
+        job: { select: { displayId: true, title: true, createdById: true, caseFile: { select: { displayId: true } }, client: jobClientSelect } },
         folder: { select: { displayId: true } },
       },
     }),
   ]);
-  return { total, rows: rows.map((r) => ({ ...r, job: { ...r.job, client: visibleClient(ctx, r.job.client) } })) };
+  return { total, rows: rows.map((r) => ({ ...r, job: { ...r.job, client: visibleClient(ctx, r.job.client), canOpen: canOpenJob(ctx, r.job) } })) };
 }
 
 /** Everything in one application folder. Caller must already have checked permissions. */
@@ -169,5 +189,6 @@ export async function getApplicationFolder(ctx: StaffContext, displayId: string)
     },
   });
   // The job's client is internal: only for staff who may view clients.
-  return app && { ...app, job: { ...app.job, client: visibleClient(ctx, app.job.client) } };
+  // An assigned application may be on a job the user can't open: then it is not linked.
+  return app && { ...app, job: { ...app.job, client: visibleClient(ctx, app.job.client), canOpen: canOpenJob(ctx, app.job) } };
 }

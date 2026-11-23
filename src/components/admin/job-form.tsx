@@ -1,10 +1,11 @@
 "use client";
 
 import * as React from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Controller, useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { Checkbox, Input, Select, Textarea } from "@/components/ui/input";
 import { Field, FormSection, fieldAria } from "@/components/forms/field";
 import { FormAlert } from "@/components/forms/form-alert";
@@ -64,7 +65,7 @@ export function JobForm({
   const options = (items: { value: string; label: string }[]) => items.map((o) => <option key={o.value} value={o.value}>{o.label}</option>);
 
   return (
-    <form onSubmit={onSubmit} className="space-y-8" noValidate>
+    <form method="post" onSubmit={onSubmit} className="space-y-8" noValidate>
       <FormAlert error={error} />
 
       <FormSection title="Basic information" description={meta ? `Job ID ${meta.displayId}` : "The Job ID and case file are created automatically."}>
@@ -195,17 +196,17 @@ export function JobForm({
       {meta && (
         <FormSection title="Record">
           <dl className="grid gap-2 text-xs text-muted-foreground sm:col-span-2 sm:grid-cols-2">
-            <div>Status: <span className="text-foreground">{meta.status}</span></div>
-            <div>Created by: <span className="text-foreground">{meta.createdBy}</span></div>
-            <div>Created: <span className="text-foreground">{meta.createdAt}</span></div>
-            <div>Published (posted date): <span className="text-foreground">{meta.publishedAt}</span></div>
+            <div><dt className="inline">Status: </dt><dd className="inline text-foreground">{meta.status}</dd></div>
+            <div><dt className="inline">Created by: </dt><dd className="inline text-foreground">{meta.createdBy}</dd></div>
+            <div><dt className="inline">Created: </dt><dd className="inline text-foreground">{meta.createdAt}</dd></div>
+            <div><dt className="inline">Published (posted date): </dt><dd className="inline text-foreground">{meta.publishedAt}</dd></div>
           </dl>
         </FormSection>
       )}
 
       {/* The last FormSection already draws the divider above the buttons. */}
       <div className="flex justify-end gap-2">
-        <Button variant="outline" onClick={() => router.back()}>Cancel</Button>
+        <Link href={meta ? `/admin/jobs/${meta.displayId}` : "/admin/jobs"} className={buttonVariants({ variant: "outline" })}>Cancel</Link>
         <Button type="submit" loading={formState.isSubmitting || navigating} disabled={formState.isSubmitting || navigating}>
           {formState.isSubmitting || navigating ? "Saving…" : jobId ? "Save changes" : "Create job"}
         </Button>

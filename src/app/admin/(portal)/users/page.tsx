@@ -46,15 +46,15 @@ export default async function UsersPage() {
                     <span className="flex items-center gap-2.5">
                       <Avatar name={fullName(u)} size="xs" />
                       <span className="min-w-0">
-                        <Link href={`/admin/users/${u.id}`} className="font-medium hover:underline">{fullName(u)}</Link>
+                        <Link href={`/admin/users/${u.id}`} className="font-medium [overflow-wrap:anywhere] hover:underline">{fullName(u)}</Link>
                         {/* Narrow screens: the Email / Roles columns are hidden, so show them here. */}
                         <span className="block text-xs text-muted-foreground [overflow-wrap:anywhere] md:hidden">{u.email}</span>
                         <span className="block text-xs text-muted-foreground sm:hidden">{roles}</span>
                       </span>
                     </span>
                   </TD>
-                  <TD className="hidden [overflow-wrap:anywhere] md:table-cell">{u.email}</TD>
-                  <TD className="hidden sm:table-cell">{roles}</TD>
+                  <TD className="hidden md:table-cell"><span className="block max-w-64 truncate whitespace-nowrap" title={u.email}>{u.email}</span></TD>
+                  <TD className="hidden [overflow-wrap:anywhere] sm:table-cell">{roles}</TD>
                   <TD>{u.isActive ? <Badge tone="success">Active</Badge> : <Badge tone="muted">Deactivated</Badge>}</TD>
                   <TD className="hidden whitespace-nowrap lg:table-cell">{formatDate(u.createdAt, tz)}</TD>
                 </TR>

@@ -7,7 +7,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import type { z } from "zod";
 import { Button } from "@/components/ui/button";
 import { Checkbox, Input, Select } from "@/components/ui/input";
-import { Field } from "@/components/forms/field";
+import { Field, fieldAria } from "@/components/forms/field";
 import { FormAlert } from "@/components/forms/form-alert";
 import { applyServerErrors } from "@/components/forms/form-utils";
 import { AuthDivider, GoogleButton } from "@/components/auth/google-button";
@@ -22,7 +22,7 @@ type Values = z.input<typeof registerSchema>;
 export function RegisterForm({ next }: { next?: string }) {
   const [error, setError] = React.useState<string | null>(null);
   // After the form is submitted: the email address waiting for its verification code.
-  const [pendingEmail, setPendingEmail] = React.useState<string | null>(null);
+  const [pending, setPending] = React.useState<{ email: string; values: Values } | null>(null);
   const form = useForm<Values>({
     resolver: zodResolver(registerSchema),
     defaultValues: { firstName: "", lastName: "", email: "", phone: "", country: "US", password: "", confirmPassword: "" },
@@ -36,10 +36,10 @@ export function RegisterForm({ next }: { next?: string }) {
     if (!result.ok) {
       setError(result.error);
       applyServerErrors(result, setFieldError);
-    } else setPendingEmail(values.email.trim().toLowerCase());
+    } else setPending({ email: values.email.trim().toLowerCase(), values });
   });
 
-  if (pendingEmail) return <VerifyCodeForm email={pendingEmail} next={next} onBack={() => setPendingEmail(null)} />;
+  if (pending) return <VerifyCodeForm email={pending.email} next={next} signup={pending.values} onBack={() => setPending(null)} />;
 
   return (
     <>
@@ -49,25 +49,25 @@ export function RegisterForm({ next }: { next?: string }) {
         <Link href="/privacy" target="_blank" className="underline">privacy notice</Link>.
       </p>
       <AuthDivider label="or sign up with email" />
-      <form onSubmit={onSubmit} className="space-y-4" noValidate>
+      <form method="post" onSubmit={onSubmit} className="space-y-4" noValidate>
         <FormAlert error={error} />
         <div className="grid gap-4 sm:grid-cols-2">
           <Field id="firstName" label="First name" required error={e.firstName?.message}>
-            <Input id="firstName" autoComplete="given-name" aria-invalid={!!e.firstName} {...register("firstName")} />
+            <Input id="firstName" {...fieldAria("firstName", e.firstName?.message)} autoComplete="given-name" {...register("firstName")} />
           </Field>
           <Field id="lastName" label="Last name" required error={e.lastName?.message}>
-            <Input id="lastName" autoComplete="family-name" aria-invalid={!!e.lastName} {...register("lastName")} />
+            <Input id="lastName" {...fieldAria("lastName", e.lastName?.message)} autoComplete="family-name" {...register("lastName")} />
           </Field>
         </div>
         <Field id="email" label="Email address" required error={e.email?.message}>
-          <Input id="email" type="email" autoComplete="email" aria-invalid={!!e.email} {...register("email")} />
+          <Input id="email" {...fieldAria("email", e.email?.message)} type="email" autoComplete="email" {...register("email")} />
         </Field>
         <div className="grid gap-4 sm:grid-cols-2">
           <Field id="phone" label="Phone number" required error={e.phone?.message} hint="US/Canada: (416) 555-0100">
-            <Input id="phone" type="tel" autoComplete="tel" aria-invalid={!!e.phone} {...register("phone")} />
+            <Input id="phone" {...fieldAria("phone", e.phone?.message)} type="tel" autoComplete="tel" {...register("phone")} />
           </Field>
           <Field id="country" label="Country" required error={e.country?.message}>
-            <Select id="country" autoComplete="country" {...register("country")}>
+            <Select id="country" {...fieldAria("country", e.country?.message)} autoComplete="country" {...register("country")}>
               {toOptions(COUNTRY_LABELS).map((o) => (
                 <option key={o.value} value={o.value}>
                   {o.label}
@@ -77,10 +77,10 @@ export function RegisterForm({ next }: { next?: string }) {
           </Field>
         </div>
         <Field id="password" label="Password" required error={e.password?.message} hint="At least 10 characters, including a letter and a number.">
-          <Input id="password" type="password" autoComplete="new-password" aria-invalid={!!e.password} {...register("password")} />
+          <Input id="password" {...fieldAria("password", e.password?.message)} type="password" autoComplete="new-password" {...register("password")} />
         </Field>
         <Field id="confirmPassword" label="Confirm password" required error={e.confirmPassword?.message}>
-          <Input id="confirmPassword" type="password" autoComplete="new-password" aria-invalid={!!e.confirmPassword} {...register("confirmPassword")} />
+          <Input id="confirmPassword" {...fieldAria("confirmPassword", e.confirmPassword?.message)} type="password" autoComplete="new-password" {...register("confirmPassword")} />
         </Field>
         <div>
           <label className="flex items-start gap-2 text-sm">

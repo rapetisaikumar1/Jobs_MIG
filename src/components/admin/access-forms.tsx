@@ -42,7 +42,7 @@ function RoleChecklist({ roles, register, error }: { roles: Option[]; register: 
       {roles.map((o) => (
         <label key={o.id} className="flex items-start gap-2 text-sm">
           <Checkbox className="mt-0.5" value={o.id} {...register("roleIds")} />
-          <span>
+          <span className="min-w-0 [overflow-wrap:anywhere]">
             {o.name}
             {o.description && <span className="block text-xs text-muted-foreground">{o.description}</span>}
           </span>
@@ -76,7 +76,7 @@ export function CreateStaffUserForm({ roles, defaultRoleIds }: { roles: Option[]
   });
 
   return (
-    <form onSubmit={onSubmit} className="space-y-4" noValidate>
+    <form method="post" onSubmit={onSubmit} className="space-y-4" noValidate>
       <FormAlert error={msg && !msg.ok ? msg.text : null} />
       <div className="grid gap-4 sm:grid-cols-2">
         <Field id="firstName" label="First name" required error={e.firstName?.message}><Input id="firstName" {...fieldAria("firstName", e.firstName?.message)} {...register("firstName")} /></Field>
@@ -124,7 +124,7 @@ export function EditStaffUserForm({ userId, email, defaultValues, roles }: { use
   });
 
   return (
-    <form onSubmit={onSubmit} className="space-y-4" noValidate>
+    <form method="post" onSubmit={onSubmit} className="space-y-4" noValidate>
       <FormAlert error={msg && !msg.ok ? msg.text : null} success={msg?.ok ? msg.text : null} />
       <div className="grid gap-4 sm:grid-cols-2">
         <Field id="firstName" label="First name" required error={e.firstName?.message}><Input id="firstName" {...fieldAria("firstName", e.firstName?.message)} {...register("firstName")} /></Field>
@@ -163,7 +163,7 @@ export function SetPasswordForm({ userId }: { userId: string }) {
   });
 
   return (
-    <form onSubmit={onSubmit} className="space-y-4" noValidate>
+    <form method="post" onSubmit={onSubmit} className="space-y-4" noValidate>
       <FormAlert error={msg && !msg.ok ? msg.text : null} success={msg?.ok ? msg.text : null} />
       <div className="grid gap-4 sm:grid-cols-2">
         <Field id="newPassword" label="New password" error={e.password?.message} hint={PASSWORD_HINT}>
@@ -214,7 +214,7 @@ export function RoleForm({ roleId, defaultValues, groups, readOnly }: { roleId?:
   }
 
   return (
-    <form onSubmit={onSubmit} className="space-y-5" noValidate>
+    <form method="post" onSubmit={onSubmit} className="space-y-5" noValidate>
       <FormAlert error={msg && !msg.ok ? msg.text : null} success={msg?.ok ? msg.text : null} />
       <fieldset disabled={readOnly} className="space-y-5">
         <div className="grid gap-4 sm:grid-cols-2">

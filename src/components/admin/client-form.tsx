@@ -46,7 +46,7 @@ export function ClientForm({ clientId, defaultValues }: { clientId?: string; def
   });
 
   return (
-    <form onSubmit={onSubmit} className="space-y-4" noValidate>
+    <form method="post" onSubmit={onSubmit} className="space-y-4" noValidate>
       <FormAlert error={msg && !msg.ok ? msg.text : null} success={msg?.ok ? msg.text : null} />
       <div className="grid gap-4 sm:grid-cols-2">
         <Field id="name" label="Source name" required error={e.name?.message} className="sm:col-span-2">

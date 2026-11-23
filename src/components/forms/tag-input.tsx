@@ -33,12 +33,13 @@ export function TagInput({
     const parts = raw.split(",").map((p) => p.trim().replace(/\s+/g, " ")).filter(Boolean);
     if (!parts.length) return;
     const next = [...value];
+    const left: string[] = [];
     for (const part of parts) {
-      if (next.length >= max) break;
-      if (!next.some((v) => v.toLowerCase() === part.toLowerCase())) next.push(part);
+      if (next.length >= max) left.push(part);
+      else if (!next.some((v) => v.toLowerCase() === part.toLowerCase())) next.push(part);
     }
     onChange(next);
-    setDraft("");
+    setDraft(left.join(", ")); // what didn't fit stays in the box
   }
 
   return (
@@ -47,11 +48,11 @@ export function TagInput({
       onClick={() => document.getElementById(id)?.focus()}
     >
       {value.map((tag) => (
-        <span key={tag} className="inline-flex items-center gap-1 rounded bg-muted px-2 py-0.5 text-xs">
+        <span key={tag} className="inline-flex min-w-0 items-center gap-1 rounded bg-muted px-2 py-0.5 text-xs [overflow-wrap:anywhere]">
           {tag}
           <button
             type="button"
-            className="text-muted-foreground hover:text-foreground"
+            className="-m-1 shrink-0 p-1.5 text-muted-foreground hover:text-foreground"
             onClick={() => onChange(value.filter((v) => v !== tag))}
             aria-label={`Remove ${tag}`}
           >
@@ -81,6 +82,7 @@ export function TagInput({
         }}
         onBlur={() => add(draft)}
       />
+      {value.length >= max && draft && <span role="status" className="basis-full text-xs text-destructive">Up to {max} entries. Remove one to add another.</span>}
       {listId && (
         <datalist id={listId}>
           {suggestions!.map((s) => (

@@ -77,11 +77,11 @@ export default async function JobDetailPage({ params }: Props) {
             <div className="flex min-w-0 gap-5">
               <JobTile size="lg" />
               <div className="min-w-0">
-                <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">{job.title}</h1>
+                <h1 className="text-2xl font-semibold tracking-tight [overflow-wrap:anywhere] sm:text-3xl">{job.title}</h1>
                 <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-muted-foreground">
                   <WorkArrangementBadge arrangement={job.workArrangement} />
                   {location && (
-                    <span className="inline-flex min-w-0 items-center gap-1">
+                    <span className="inline-flex min-w-0 items-center gap-1 [overflow-wrap:anywhere]">
                       {!remote && <MapPin className="size-4 shrink-0" aria-hidden />}
                       {location}
                     </span>
@@ -121,7 +121,7 @@ export default async function JobDetailPage({ params }: Props) {
                 {responsibilityItems.map((item, i) => (
                   <li key={i} className="flex gap-3">
                     <span className="mt-2.5 size-1.5 shrink-0 rounded-full bg-foreground/40" aria-hidden />
-                    <span>{item}</span>
+                    <span className="min-w-0 [overflow-wrap:anywhere]">{item}</span>
                   </li>
                 ))}
               </ul>

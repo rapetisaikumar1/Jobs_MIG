@@ -1,6 +1,7 @@
 import "server-only";
 import { cache } from "react";
 import type { Country, EmploymentType, JobStatus, Prisma, WorkArrangement } from "@prisma/client";
+import { cutText, likeText } from "@/lib/utils";
 import { prisma } from "@/lib/prisma";
 import { cached } from "@/lib/ttl-cache";
 
@@ -8,7 +9,8 @@ import { cached } from "@/lib/ttl-cache";
 export const PUBLIC_JOBS_CACHE = "public-jobs:";
 const PUBLIC_TTL_MS = 30_000;
 import { openDeadlineCutoff, skillSlug } from "@/lib/format";
-import { pageArgs } from "@/lib/pagination";
+import { pageArgs, param, type SearchParams } from "@/lib/pagination";
+import { JOB_STATUS_LABELS } from "@/config/options";
 import { parseLocationQuery } from "@/config/locations";
 import type { StaffContext } from "@/modules/access-control/context";
 import { PERMISSIONS } from "@/modules/access-control/permissions";
@@ -82,7 +84,7 @@ function locationWhere(location: string): Prisma.JobWhereInput {
   // "states" lists every state the job is open in; "state" also matches rows saved by older
   // code that never filled "states".
   const inRegions: Prisma.JobWhereInput[] = regions.length ? [{ states: { hasSome: regions } }, { state: { in: regions } }] : [];
-  const cityMatch: Prisma.JobWhereInput = { city: { contains: city ?? "", mode: "insensitive" } };
+  const cityMatch: Prisma.JobWhereInput = { city: { contains: likeText(city ?? ""), mode: "insensitive" } };
   if (!city) return { OR: inRegions };
   if (regionOnly) {
     // "Austin, TX": the city in that region (or just the city when the region part is unknown).
@@ -98,8 +100,8 @@ export function publicJobsWhere(filters: PublicJobFilters): Prisma.JobWhereInput
       filters.q
         ? {
             OR: [
-              { title: { contains: filters.q, mode: "insensitive" } },
-              { skills: { some: { skill: { name: { contains: filters.q, mode: "insensitive" } } } } },
+              { title: { contains: likeText(filters.q), mode: "insensitive" } },
+              { skills: { some: { skill: { name: { contains: likeText(filters.q), mode: "insensitive" } } } } },
             ],
           }
         : {},
@@ -170,7 +172,7 @@ async function loadSuggestions(filters: PublicJobFilters, take: number) {
 }
 
 /**
- * Published or closed jobs are viewable publicly; drafts and archived jobs are not.
+ * Jobs that have been published (open or closed) are viewable publicly; drafts and archived jobs are not.
  * cache(): generateMetadata and the page both call this in the same request.
  */
 export const getPublicJob = cache(async (displayId: string) =>
@@ -179,7 +181,7 @@ export const getPublicJob = cache(async (displayId: string) =>
 
 async function loadPublicJob(displayId: string) {
   const job = await prisma.job.findFirst({
-    where: { displayId: displayId.toUpperCase(), status: { in: ["PUBLISHED", "CLOSED"] } },
+    where: { displayId: displayId.toUpperCase(), status: { in: ["PUBLISHED", "CLOSED"] }, publishedAt: { not: null } },
     select: publicJobSelect,
   });
   return job && redactHiddenSalary(job);
@@ -219,8 +221,19 @@ export function visibleClient(ctx: StaffContext, client: JobClient | null | unde
 
 export type AdminJobFilters = { q?: string; status?: JobStatus; client?: ClientFilter };
 
-export async function listAdminJobs(ctx: StaffContext, filters: AdminJobFilters, page: number) {
-  const where: Prisma.JobWhereInput = {
+/** The jobs list's filters from its URL (also used by the export). */
+export function parseAdminJobFilters(ctx: StaffContext, params: SearchParams): AdminJobFilters {
+  const status = param(params, "status");
+  return {
+    q: cutText(param(params, "q") ?? "", 200) || undefined,
+    status: status && Object.hasOwn(JOB_STATUS_LABELS, status) ? (status as JobStatus) : undefined,
+    client: parseClientFilter(ctx, param(params, "client")),
+  };
+}
+
+/** Jobs in the user's scope that match the filters (the list and the export use the same query). */
+export function adminJobsWhere(ctx: StaffContext, filters: AdminJobFilters): Prisma.JobWhereInput {
+  return {
     AND: [
       jobScopeWhere(ctx),
       filters.status ? { status: filters.status } : {},
@@ -228,20 +241,26 @@ export async function listAdminJobs(ctx: StaffContext, filters: AdminJobFilters,
       filters.q
         ? {
             OR: [
-              { displayId: { contains: filters.q, mode: "insensitive" } },
-              { title: { contains: filters.q, mode: "insensitive" } },
+              { displayId: { contains: likeText(filters.q), mode: "insensitive" } },
+              { title: { contains: likeText(filters.q), mode: "insensitive" } },
               // Remote jobs have no city (older remote rows may still hold one: not matched).
-              { city: { contains: filters.q, mode: "insensitive" }, workArrangement: { not: "REMOTE" } },
+              { city: { contains: likeText(filters.q), mode: "insensitive" }, workArrangement: { not: "REMOTE" } },
             ],
           }
         : {},
     ],
   };
+}
+
+export const adminJobsOrder: Prisma.JobOrderByWithRelationInput[] = [{ createdAt: "desc" }, { id: "desc" }];
+
+export async function listAdminJobs(ctx: StaffContext, filters: AdminJobFilters, page: number) {
+  const where = adminJobsWhere(ctx, filters);
   const [total, rows] = await Promise.all([
     prisma.job.count({ where }),
     prisma.job.findMany({
       where,
-      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+      orderBy: adminJobsOrder,
       ...pageArgs(page),
       select: {
         id: true,

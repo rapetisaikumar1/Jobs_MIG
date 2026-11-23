@@ -1,5 +1,6 @@
 import "server-only";
 import type { JobStatus, Prisma } from "@prisma/client";
+import { cutText, likeText } from "@/lib/utils";
 import { prisma } from "@/lib/prisma";
 import { DEFAULT_PAGE_SIZE, pageArgs } from "@/lib/pagination";
 import type { StaffContext } from "@/modules/access-control/context";
@@ -45,7 +46,7 @@ async function jobCounts(ctx: StaffContext, clientIds: string[]) {
 export async function listClients(ctx: StaffContext, filters: ClientFilters, page: number, pageSize = DEFAULT_PAGE_SIZE) {
   const and: Prisma.ClientWhereInput[] = [];
   if (filters.q) {
-    const q = filters.q.slice(0, 100);
+    const q = likeText(cutText(filters.q, 100));
     and.push({
       OR: [
         { name: { contains: q, mode: "insensitive" } },

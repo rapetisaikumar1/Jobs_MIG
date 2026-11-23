@@ -7,7 +7,7 @@ import { Controller, useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Button } from "@/components/ui/button";
 import { Checkbox, Input, Textarea } from "@/components/ui/input";
-import { Field } from "@/components/forms/field";
+import { Field, fieldAria } from "@/components/forms/field";
 import { FormAlert } from "@/components/forms/form-alert";
 import { applyServerErrors } from "@/components/forms/form-utils";
 import { DetailList } from "@/components/shared/detail-list";
@@ -114,16 +114,16 @@ export function ApplyForm({
   const resumeName = resumeChoice === "profile" ? defaultResume?.fileName : resumeFile?.fileName;
 
   return (
-    <form onSubmit={onSubmit} className="space-y-6" noValidate>
+    <form method="post" onSubmit={onSubmit} className="space-y-6" noValidate>
       <FormAlert error={error} />
 
       <div className={step === "edit" ? "space-y-6" : "hidden"}>
-        <fieldset className="space-y-3">
+        <fieldset className="min-w-0 space-y-3">
           <legend className="text-sm font-semibold">Resume <span className="text-destructive">*</span></legend>
           {defaultResume && (
             <label className="flex items-center gap-2 text-sm">
               <input type="radio" value="profile" {...register("resumeChoice")} />
-              Use my saved resume: <span className="font-medium">{defaultResume.fileName}</span>
+              <span className="min-w-0 [overflow-wrap:anywhere]">Use my saved resume: <span className="font-medium">{defaultResume.fileName}</span></span>
             </label>
           )}
           {defaultResume ? (
@@ -156,20 +156,20 @@ export function ApplyForm({
 
         <div className="grid gap-4 sm:grid-cols-2">
           <Field id="relevantExperienceYears" label="Relevant experience (years)" error={e.relevantExperienceYears?.message}>
-            <Input id="relevantExperienceYears" type="number" min={0} max={60} step={0.5} {...register("relevantExperienceYears")} />
+            <Input id="relevantExperienceYears" {...fieldAria("relevantExperienceYears", e.relevantExperienceYears?.message)} type="number" min={0} max={60} step={0.5} {...register("relevantExperienceYears")} />
           </Field>
           <Field id="availability" label="Availability" required error={e.availability?.message} hint="e.g. 2 weeks' notice, immediately">
-            <Input id="availability" {...register("availability")} />
+            <Input id="availability" {...fieldAria("availability", e.availability?.message)} {...register("availability")} />
           </Field>
         </div>
         <Field id="relevantExperienceSummary" label="Relevant experience summary" error={e.relevantExperienceSummary?.message} hint="Optional · highlight experience relevant to this role">
-          <Textarea id="relevantExperienceSummary" rows={4} {...register("relevantExperienceSummary")} />
+          <Textarea id="relevantExperienceSummary" {...fieldAria("relevantExperienceSummary", e.relevantExperienceSummary?.message)} rows={4} {...register("relevantExperienceSummary")} />
         </Field>
         <Field id="workAuthorizationResponse" label="Work authorization for this role" error={e.workAuthorizationResponse?.message} hint="e.g. Canadian citizen, US Green Card holder, requires sponsorship">
-          <Input id="workAuthorizationResponse" {...register("workAuthorizationResponse")} />
+          <Input id="workAuthorizationResponse" {...fieldAria("workAuthorizationResponse", e.workAuthorizationResponse?.message)} {...register("workAuthorizationResponse")} />
         </Field>
         <Field id="additionalComments" label="Additional comments" error={e.additionalComments?.message} hint="Optional">
-          <Textarea id="additionalComments" rows={3} {...register("additionalComments")} />
+          <Textarea id="additionalComments" {...fieldAria("additionalComments", e.additionalComments?.message)} rows={3} {...register("additionalComments")} />
         </Field>
 
         <div className="flex justify-end">

@@ -12,13 +12,14 @@ import { Pagination, redirectPastLastPage } from "@/components/shared/pagination
 import { RowActionsMenu } from "@/components/shared/row-actions-menu";
 import { JobStatusBadge } from "@/components/shared/status-badges";
 import { fullName } from "@/lib/format";
-import { param, parsePage, type SearchParams } from "@/lib/pagination";
+import { parsePage, type SearchParams } from "@/lib/pagination";
 import { getViewerTimeZone } from "@/lib/request";
 import { requireStaff } from "@/modules/access-control/context";
 import { PERMISSIONS } from "@/modules/access-control/permissions";
-import { listCaseFiles } from "@/modules/case-files/queries";
+import { listCaseFiles, parseCaseFileFilters } from "@/modules/case-files/queries";
 import { listClientOptions } from "@/modules/clients/queries";
-import { parseClientFilter } from "@/modules/jobs/queries";
+import { ExportButton } from "@/components/export/export-button";
+import { canExport, hasFilters } from "@/modules/export/catalog";
 import { LiveSearchForm } from "@/components/forms/live-search-form";
 
 export const metadata: Metadata = { title: "Case files" };
@@ -30,13 +31,13 @@ export default async function CaseFilesPage({ searchParams }: { searchParams: Pr
   const ctx = await requireStaff(PERMISSIONS.CASE_FILE_VIEW);
   const params = await searchParams;
   const page = parsePage(params.page);
-  const q = param(params, "q")?.slice(0, 100);
   // Clients are internal: the Client column and filter are only for staff who may view clients.
   // A case file's client is its job's client.
   const canViewClients = ctx.can(PERMISSIONS.CLIENT_VIEW);
-  const client = parseClientFilter(ctx, param(params, "client"));
+  const filters = parseCaseFileFilters(ctx, params);
+  const { q, client } = filters;
   const [{ total, caseFiles }, tz, clients] = await Promise.all([
-    listCaseFiles(ctx, { q, client }, page, PAGE_SIZE),
+    listCaseFiles(ctx, filters, page, PAGE_SIZE),
     getViewerTimeZone(),
     canViewClients ? listClientOptions() : [],
   ]);
@@ -44,7 +45,11 @@ export default async function CaseFilesPage({ searchParams }: { searchParams: Pr
   redirectPastLastPage("/admin/case-files", params, page, PAGE_SIZE, total);
   return (
     <>
-      <PageHeader title="Case files" description="One case file per job. Open a case file to see its application folders." />
+      <PageHeader
+        title="Case files"
+        description="One case file per job. Open a case file to see its application folders."
+        actions={canExport("case-files", ctx.can) && <ExportButton module="case-files" total={total} filtered={hasFilters("case-files", filters)} />}
+      />
       <ExplorerPanel
         toolbar={
           <LiveSearchForm className="flex gap-2">
@@ -56,7 +61,7 @@ export default async function CaseFilesPage({ searchParams }: { searchParams: Pr
                 {clients.map((c) => <option key={c.id} value={c.id}>{c.isActive ? c.name : `${c.name} (inactive)`}</option>)}
               </Select>
             )}
-            <Button type="submit" variant="outline" size="icon" aria-label="Search"><Search /></Button>
+            <Button type="submit" variant="outline" size="icon" className="shrink-0" aria-label="Search"><Search /></Button>
           </LiveSearchForm>
         }
         summary={

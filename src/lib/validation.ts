@@ -115,6 +115,8 @@ export const password = z
   .string()
   .min(10, "Use at least 10 characters")
   .max(72, "Use at most 72 characters")
+  // The sign-in service counts bytes: accented letters and emoji take more than one.
+  .refine((v) => new TextEncoder().encode(v).length <= 72, "Use a shorter password (accented letters and emoji count more than once)")
   .regex(/[A-Za-z]/, "Include at least one letter")
   .regex(/\d/, "Include at least one number");
 

@@ -18,7 +18,7 @@ type Row = {
 export function MyApplicationsTable({ rows, timeZone }: { rows: Row[]; timeZone: string }) {
   return (
     <div className="overflow-hidden rounded-xl border bg-card shadow-xs">
-      <Table>
+      <Table className="max-sm:[&_td]:px-2.5 max-sm:[&_th]:px-2.5">
         <THead>
           <TR>
             <TH className="hidden sm:table-cell">Application ID</TH>
@@ -34,7 +34,7 @@ export function MyApplicationsTable({ rows, timeZone }: { rows: Row[]; timeZone:
               <TD className="hidden whitespace-nowrap font-medium sm:table-cell">
                 <Link href={`/candidate/applications/${row.displayId}`} className="hover:underline">{row.displayId}</Link>
               </TD>
-              <TD className="min-w-40">
+              <TD className="min-w-28 [overflow-wrap:anywhere] sm:min-w-40">
                 {row.job.title}
                 {/* On phones the ID and date columns are hidden; show them under the title instead. */}
                 <span className="mt-0.5 block text-xs text-muted-foreground sm:hidden">

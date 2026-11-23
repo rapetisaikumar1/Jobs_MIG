@@ -1,4 +1,4 @@
-import { stripControlChars } from "@/lib/utils";
+import { cutText, stripControlChars } from "@/lib/utils";
 import { NextResponse, type NextRequest } from "next/server";
 import { EMPLOYMENT_TYPE_LABELS, WORK_ARRANGEMENT_LABELS } from "@/config/options";
 import { formatJobPlace } from "@/config/locations";
@@ -13,8 +13,8 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ error: "Too many requests" }, { status: 429, headers: { "Retry-After": "60" } });
   }
   const params = request.nextUrl.searchParams;
-  const q = stripControlChars(params.get("q") ?? "").trim().slice(0, 100) || undefined;
-  const location = stripControlChars(params.get("location") ?? "").trim().slice(0, 100) || undefined;
+  const q = cutText(stripControlChars(params.get("q") ?? "").trim(), 100) || undefined;
+  const location = cutText(stripControlChars(params.get("location") ?? "").trim(), 100) || undefined;
   const country = params.get("country");
   if (!q && !location) return NextResponse.json({ total: 0, jobs: [] });
 

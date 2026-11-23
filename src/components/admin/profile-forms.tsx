@@ -38,7 +38,7 @@ export function ProfileDetailsForm({ email, defaultValues }: { email: string; de
   });
 
   return (
-    <form onSubmit={onSubmit} className="space-y-4" noValidate>
+    <form method="post" onSubmit={onSubmit} className="space-y-4" noValidate>
       <FormAlert error={msg && !msg.ok ? msg.text : null} success={msg?.ok ? msg.text : null} />
       <div className="grid gap-4 sm:grid-cols-2">
         <Field id="firstName" label="First name" required error={e.firstName?.message}>
@@ -80,7 +80,7 @@ export function ChangePasswordForm({ email }: { email: string }) {
   });
 
   return (
-    <form onSubmit={onSubmit} className="space-y-4" noValidate>
+    <form method="post" onSubmit={onSubmit} className="space-y-4" noValidate>
       <FormAlert error={msg && !msg.ok ? msg.text : null} success={msg?.ok ? msg.text : null} />
       {/* Lets password managers tie the new password to this account. */}
       <input type="email" name="username" autoComplete="username" value={email} readOnly hidden />

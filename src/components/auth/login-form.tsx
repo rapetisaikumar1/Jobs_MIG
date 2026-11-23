@@ -7,7 +7,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import type { z } from "zod";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Field } from "@/components/forms/field";
+import { Field, fieldAria } from "@/components/forms/field";
 import { FormAlert } from "@/components/forms/form-alert";
 import { applyServerErrors } from "@/components/forms/form-utils";
 import { loginSchema } from "@/modules/auth/schemas";
@@ -42,13 +42,13 @@ export function LoginForm({ portal, next }: { portal: "candidate" | "staff"; nex
   }
 
   return (
-    <form onSubmit={onSubmit} className="space-y-4" noValidate>
+    <form method="post" onSubmit={onSubmit} className="space-y-4" noValidate>
       <FormAlert error={error} success={notice} />
       <Field id="email" label="Email" error={formState.errors.email?.message}>
-        <Input id="email" type="email" autoComplete="email" aria-invalid={!!formState.errors.email} {...register("email")} />
+        <Input id="email" {...fieldAria("email", formState.errors.email?.message)} type="email" autoComplete="email" {...register("email")} />
       </Field>
       <Field id="password" label="Password" error={formState.errors.password?.message}>
-        <Input id="password" type="password" autoComplete="current-password" aria-invalid={!!formState.errors.password} {...register("password")} />
+        <Input id="password" {...fieldAria("password", formState.errors.password?.message)} type="password" autoComplete="current-password" {...register("password")} />
       </Field>
       <div className="flex items-center justify-between text-sm">
         <Link href={portal === "staff" ? "/admin/forgot-password" : "/forgot-password"} className="text-muted-foreground hover:text-foreground hover:underline">

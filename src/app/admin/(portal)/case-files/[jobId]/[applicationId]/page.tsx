@@ -45,7 +45,7 @@ export default async function ApplicationFolderContentsPage({ params }: { params
           name="Application details"
           href={canViewApplication ? applicationHref : undefined}
           secondary="Candidate profile, status, notes and history"
-          className="max-w-[calc(100vw-11rem)] sm:max-w-[14rem] 2xl:max-w-[26rem]"
+          className="max-w-[calc(100vw-11rem)] sm:max-w-[14rem] xl:max-w-[22rem] 2xl:max-w-[26rem]"
         />
       </TD>
       <TD className="hidden sm:table-cell"><Badge tone="outline">Record</Badge></TD>
@@ -112,7 +112,7 @@ export default async function ApplicationFolderContentsPage({ params }: { params
                       href={canOpenDocuments ? (kind.isPdf ? viewHref : downloadHref) : undefined}
                       newTab={kind.isPdf}
                       secondary={<><ExtensionPill>{kind.label}</ExtensionPill><span className="sm:hidden"> · {DOCUMENT_TYPE_LABELS[doc.type]}</span></>}
-                      className="max-w-[calc(100vw-11rem)] sm:max-w-[14rem] 2xl:max-w-[26rem]"
+                      className="max-w-[calc(100vw-11rem)] sm:max-w-[14rem] xl:max-w-[22rem] 2xl:max-w-[26rem]"
                     />
                   </TD>
                   <TD className="hidden sm:table-cell"><Badge tone={doc.type === "RESUME" ? "info" : "neutral"}>{DOCUMENT_TYPE_LABELS[doc.type]}</Badge></TD>

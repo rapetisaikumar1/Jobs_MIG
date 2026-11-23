@@ -85,7 +85,7 @@ async function makePortalCandidate(email: string, firstName: string) {
 describe.skipIf(!enabled)("recruitment flows (PostgreSQL)", () => {
   beforeAll(async () => {
     const tables = await prisma.$queryRaw<{ tablename: string }[]>`
-      SELECT tablename FROM pg_tables WHERE schemaname = 'public' AND tablename <> '_prisma_migrations'`;
+      SELECT tablename FROM pg_tables WHERE schemaname = 'public' AND tablename NOT IN ('_prisma_migrations', 'audit_logs')`;
     await prisma.$executeRawUnsafe(`TRUNCATE ${tables.map((t) => `"${t.tablename}"`).join(", ")} CASCADE`);
     await syncRolesAndPermissions(prisma);
     admin = ctxFor(await makeStaff("admin@test.dev", "Admin"), "ADMIN");

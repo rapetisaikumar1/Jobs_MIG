@@ -1,6 +1,8 @@
 "use server";
 
+import type { User as AuthUser } from "@supabase/supabase-js";
 import { redirect } from "next/navigation";
+import { after } from "next/server";
 import { runAction } from "@/lib/action";
 import { fail, ok, validationFailure, type ActionResult } from "@/lib/action-result";
 import { serverEnv } from "@/lib/env";
@@ -8,6 +10,14 @@ import { prisma } from "@/lib/prisma";
 import { checkRateLimit, enforceRateLimit, recordIpHit, reserveSubjectAttempt } from "@/lib/rate-limit";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { supabaseAdmin } from "@/lib/supabase/admin";
+import {
+  recordFailedLogin,
+  recordLogin,
+  recordLogout,
+  recordOwnAuthEvent,
+  recordPasswordResetRequest,
+  recordRefusedLogin,
+} from "@/modules/audit/auth-events";
 import { isStaffSession, STAFF_PORTAL } from "@/modules/auth/portal";
 import { ensureCandidateAccount, type CandidateSignupMetadata } from "@/modules/auth/provisioning";
 import { safeNextPath } from "@/modules/auth/redirects";
@@ -56,21 +66,15 @@ export async function registerAction(values: z.input<typeof registerSchema>, nex
     const input = parsed.data;
     await enforceRateLimit("register", input.email);
 
-    const metadata: CandidateSignupMetadata = {
-      account_type: "candidate",
-      first_name: input.firstName,
-      last_name: input.lastName,
-      phone: input.phone,
-      country: input.country,
-    };
     const supabase = await createSupabaseServerClient();
     const { error } = await supabase.auth.signUp({
       email: input.email,
       password: input.password,
-      options: { emailRedirectTo: confirmUrl(candidateNext(next)), data: metadata },
+      options: { emailRedirectTo: confirmUrl(candidateNext(next)), data: signupMetadata(input) },
     });
     if (error) {
       if (error.code === "weak_password") return fail("Please choose a stronger password.");
+      if (error.code === "validation_failed") return fail("Please check your details and try again.");
       if (error.code !== "user_already_exists") console.error("[auth] sign-up failed", error.code, error.message);
     }
     // Same response whether or not the email is already registered (prevents account enumeration).
@@ -79,10 +83,41 @@ export async function registerAction(values: z.input<typeof registerSchema>, nex
 }
 
 /**
+ * Saves the details typed by the person who has just proved they own the email address. Supabase
+ * keeps the first sign-up's password for an unverified address, so without this someone who signed
+ * up with another person's email first would know the password of the account that person verifies.
+ */
+async function applySignup(
+  supabase: Awaited<ReturnType<typeof createSupabaseServerClient>>,
+  user: AuthUser,
+  email: string,
+  signup: z.input<typeof registerSchema>,
+): Promise<AuthUser | null> {
+  const parsed = registerSchema.safeParse(signup);
+  if (!parsed.success || parsed.data.email !== email) return user; // not the form this code was requested from
+  const password = await supabase.auth.updateUser({ password: parsed.data.password });
+  if (password.error && password.error.code !== "same_password") {
+    console.error("[auth] could not save the password after verification", password.error.code, password.error.message);
+    return null;
+  }
+  const details = await supabase.auth.updateUser({ data: signupMetadata(parsed.data) });
+  if (details.error) console.error("[auth] could not save sign-up details after verification", details.error.code);
+  return details.data?.user ?? user;
+}
+
+function signupMetadata(input: z.output<typeof registerSchema>): CandidateSignupMetadata {
+  return { account_type: "candidate", first_name: input.firstName, last_name: input.lastName, phone: input.phone, country: input.country };
+}
+
+/**
  * Completes sign-up: checks the one-time code from the verification email. On success
  * Supabase confirms the email and starts a session, and the candidate account is created.
  */
-export async function verifyEmailCodeAction(values: z.input<typeof verifyEmailCodeSchema>, next?: string): Promise<ActionResult> {
+export async function verifyEmailCodeAction(
+  values: z.input<typeof verifyEmailCodeSchema>,
+  next?: string,
+  signup?: z.input<typeof registerSchema>,
+): Promise<ActionResult> {
   const result = await runAction(async () => {
     const parsed = verifyEmailCodeSchema.safeParse(values);
     if (!parsed.success) return validationFailure(parsed.error);
@@ -99,14 +134,26 @@ export async function verifyEmailCodeAction(values: z.input<typeof verifyEmailCo
 
     const appUser = await prisma.user.findUnique({ where: { id: data.user.id }, select: { type: true } });
     if (appUser?.type === "STAFF") {
+      await recordRefusedLogin(data.user.id, "candidate", "Staff accounts can't sign in to the job portal.");
       await supabase.auth.signOut({ scope: "local" });
       return fail(STAFF_ON_JOB_PORTAL);
     }
-    const account = await ensureCandidateAccount(data.user);
+    let authUser = data.user;
+    if (!appUser && signup) {
+      const confirmed = await applySignup(supabase, authUser, email, signup);
+      if (!confirmed) {
+        await supabase.auth.signOut({ scope: "local" });
+        return fail("Your email is verified, but your password could not be saved. Use “Forgot password” on the sign-in page to set it.");
+      }
+      authUser = confirmed;
+    }
+    const account = await ensureCandidateAccount(authUser);
     if (!account || !account.isActive) {
+      await recordRefusedLogin(authUser.id, "candidate", "The account is deactivated.");
       await supabase.auth.signOut({ scope: "local" });
       return fail("This account cannot sign in to the job portal. Please contact us.");
     }
+    await recordLogin(account.id, "candidate", " with an email code");
     return ok(candidateNext(next));
   });
   if (!result.ok) return result;
@@ -115,9 +162,11 @@ export async function verifyEmailCodeAction(values: z.input<typeof verifyEmailCo
 
 export async function loginAction(
   values: z.input<typeof loginSchema>,
-  portal: "candidate" | "staff",
+  requestedPortal: "candidate" | "staff",
   next?: string,
 ): Promise<ActionResult> {
+  // Comes from the browser: anything else is treated as the job portal, as before.
+  const portal = requestedPortal === "staff" ? "staff" : "candidate";
   const result = await runAction(async () => {
     const parsed = loginSchema.safeParse(values);
     if (!parsed.success) return validationFailure(parsed.error);
@@ -129,15 +178,18 @@ export async function loginAction(
     if (error || !data.user) {
       await recordIpHit("login");
       if (error?.code === "user_banned") {
+        await recordFailedLogin(parsed.data.email, portal, "The account is deactivated.");
         return fail("This account has been deactivated. Contact an administrator.");
       }
       if (error?.code === "email_not_confirmed") {
+        await recordFailedLogin(parsed.data.email, portal, "The email address is not verified.");
         return fail(
           portal === "candidate"
             ? "Please verify your email address first. Enter the code we emailed you, or send a new one."
             : "Please verify your email address first. Check your inbox for the verification link.",
         );
       }
+      await recordFailedLogin(parsed.data.email, portal, "Incorrect email or password.");
       return fail("Incorrect email or password.");
     }
     await refundAttempt();
@@ -145,23 +197,29 @@ export async function loginAction(
     const appUser = await prisma.user.findUnique({ where: { id: data.user.id } });
     if (portal === "staff") {
       if (!appUser || appUser.type !== "STAFF" || !appUser.isActive) {
+        if (!appUser) await recordFailedLogin(parsed.data.email, "staff", "This sign-in is for staff only.");
+        else await recordRefusedLogin(appUser.id, "staff", appUser.type === "STAFF" ? "The account is deactivated." : "This sign-in is for staff only.");
         await supabase.auth.signOut({ scope: "local" });
         return fail("This sign-in is for MaverickInnogarage staff only.");
       }
       await stampStaffSession(supabase, data.user);
+      await recordLogin(appUser.id, "staff");
       return ok("/admin/jobs");
     }
 
     // The job portal is for candidates only; staff must use the admin sign-in.
     if (appUser?.type === "STAFF") {
+      await recordRefusedLogin(data.user.id, "candidate", "Staff accounts can't sign in to the job portal.");
       await supabase.auth.signOut({ scope: "local" });
       return fail(STAFF_ON_JOB_PORTAL);
     }
     const account = await ensureCandidateAccount(data.user);
     if (!account || !account.isActive) {
+      await recordRefusedLogin(data.user.id, "candidate", "The account is deactivated.");
       await supabase.auth.signOut({ scope: "local" });
       return fail("This account cannot sign in to the job portal. Please contact us.");
     }
+    await recordLogin(account.id, "candidate");
     return ok("/candidate/dashboard");
   });
   if (!result.ok) return result;
@@ -174,7 +232,9 @@ export async function loginAction(
   redirect(isAdminPath(fallback) === isAdminPath(cleaned) ? cleaned : fallback);
 }
 
-export async function logoutAction(portal: "candidate" | "staff" = "candidate") {
+export async function logoutAction(formData: FormData) {
+  const portal = formData.get("portal") === "staff" ? "staff" : "candidate";
+  await recordLogout();
   const supabase = await createSupabaseServerClient();
   await supabase.auth.signOut({ scope: "local" });
   redirect(portal === "staff" ? "/admin/login" : "/");
@@ -190,6 +250,8 @@ export async function forgotPasswordAction(values: z.input<typeof forgotPassword
       redirectTo: confirmUrl("/reset-password"),
     });
     if (error) console.error("[auth] reset request failed", error.code, error.message);
+    // After the response: the extra write for a known email must not show in the response time.
+    else after(() => recordPasswordResetRequest(parsed.data.email));
     return ok(undefined, "If an account exists for this email, we've sent a password reset link.");
   });
 }
@@ -218,8 +280,11 @@ export async function resetPasswordAction(values: z.input<typeof resetPasswordSc
     if (!data.user) return fail("Your reset link has expired. Please request a new one.");
     const { error } = await supabase.auth.updateUser({ password: parsed.data.password });
     if (error) {
-      return fail(error.code === "same_password" ? "Choose a password you haven't used before." : "Could not update your password.");
+      const reason = error.code === "same_password" ? "Choose a password you haven't used before." : "Could not update your password.";
+      await recordOwnAuthEvent(data.user.id, "PASSWORD_CHANGE", "Tried to set a new password on the reset page", reason);
+      return fail(reason);
     }
+    await recordOwnAuthEvent(data.user.id, "PASSWORD_CHANGE", "Set a new password on the reset page");
     const appUser = await prisma.user.findUnique({ where: { id: data.user.id }, select: { type: true } });
     if (appUser?.type === "STAFF") {
       await stampStaffSession(supabase, data.user);

@@ -1,6 +1,7 @@
 // File type/size rules for uploads. Pure module — used by the browser (early feedback)
 // and the server (authoritative checks, including content signatures).
 
+import { cutText } from "@/lib/utils";
 import type { DocumentType } from "@prisma/client";
 
 export const MAX_FILE_BYTES = 10 * 1024 * 1024; // 10 MB
@@ -102,5 +103,9 @@ export function safeFileName(fileName: string): string {
 /** Display-safe original file name (no path components or control characters). */
 export function displayFileName(fileName: string): string {
   const base = (fileName.split(/[\\/]/).pop() ?? "file").replace(/[\u0000-\u001f\u007f]/g, "").trim();
-  return base.slice(0, 200) || "file";
+  if (base.length <= 200) return base || "file";
+  // Shorten the name, never the extension (it decides the file type).
+  const dot = base.lastIndexOf(".");
+  const ext = dot > 0 && base.length - dot <= 10 ? base.slice(dot) : "";
+  return cutText(base, 200 - ext.length) + ext;
 }

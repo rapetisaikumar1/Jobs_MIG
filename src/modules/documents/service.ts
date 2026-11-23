@@ -158,7 +158,11 @@ export async function stageDocumentCopy(
 }
 
 /** Deletes a profile-level document. Application documents are immutable and never deleted here. */
-export async function deleteProfileDocument(documentId: string, candidateId: string): Promise<void> {
+export async function deleteProfileDocument(
+  documentId: string,
+  candidateId: string,
+  onDelete: (tx: Prisma.TransactionClient, doc: Document) => Promise<void>,
+): Promise<void> {
   const doc = await prisma.document.findFirst({
     where: { id: documentId, candidateId, applicationId: null, folderId: null },
   });
@@ -175,6 +179,7 @@ export async function deleteProfileDocument(documentId: string, candidateId: str
       });
       if (next) await tx.candidateProfile.update({ where: { id: candidateId }, data: { defaultResumeId: next.id } });
     }
+    await onDelete(tx, doc);
   });
   await removeObjects([doc.storagePath]).catch((error) => console.error("[documents] remove failed", error));
 }

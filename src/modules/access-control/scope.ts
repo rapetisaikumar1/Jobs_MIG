@@ -14,6 +14,11 @@ export function jobScopeWhere(ctx: StaffContext): Prisma.JobWhereInput {
   return { createdById: ctx.user.id };
 }
 
+/** Whether a loaded job is in the user's scope (the same rule as jobScopeWhere). */
+export function canOpenJob(ctx: StaffContext, job: { createdById: string }): boolean {
+  return ctx.can(PERMISSIONS.JOB_VIEW_ALL) || job.createdById === ctx.user.id;
+}
+
 /** Applications on in-scope jobs, plus applications assigned directly to the user. */
 export function applicationScopeWhere(ctx: StaffContext): Prisma.ApplicationWhereInput {
   if (ctx.can(PERMISSIONS.JOB_VIEW_ALL)) return {};

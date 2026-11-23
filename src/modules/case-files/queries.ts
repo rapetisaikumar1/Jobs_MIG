@@ -1,13 +1,16 @@
 import "server-only";
 import type { Prisma } from "@prisma/client";
+import { cutText, likeText } from "@/lib/utils";
 import { prisma } from "@/lib/prisma";
 import type { StaffContext } from "@/modules/access-control/context";
 import { jobScopeWhere } from "@/modules/access-control/scope";
-import { clientFilterWhere, jobClientSelect, visibleClient, type ClientFilter } from "@/modules/jobs/queries";
+import { param, type SearchParams } from "@/lib/pagination";
+import { clientFilterWhere, jobClientSelect, parseClientFilter, visibleClient, type ClientFilter } from "@/modules/jobs/queries";
 
 /** Application folders shown per page inside one case file. */
 export const CASE_FOLDER_PAGE_SIZE = 50;
 
+const like = (text: string) => ({ contains: likeText(text), mode: "insensitive" as const });
 const personName = { select: { firstName: true, lastName: true } } as const;
 
 /**
@@ -35,18 +38,23 @@ export async function getCaseFile(
   });
   if (!found?.caseFile) return null;
 
+  // "Jane Smith": every word must match the first or last name (as in the applications list).
+  const words = (q ?? "").split(/\s+/).filter(Boolean);
+  const fullName: Prisma.ApplicationWhereInput[] =
+    words.length > 1 ? [{ candidate: { AND: words.map((w) => ({ OR: [{ firstName: like(w) }, { lastName: like(w) }] })) } }] : [];
   const folderWhere: Prisma.CaseFolderWhereInput = {
     caseFileId: found.caseFile.id,
     ...(q
       ? {
           application: {
             OR: [
-              { displayId: { contains: q, mode: "insensitive" } },
-              { candidate: { firstName: { contains: q, mode: "insensitive" } } },
-              { candidate: { lastName: { contains: q, mode: "insensitive" } } },
-              { candidate: { email: { contains: q, mode: "insensitive" } } },
-              { candidate: { displayId: { contains: q, mode: "insensitive" } } },
-              { candidate: { skills: { some: { skill: { name: { contains: q, mode: "insensitive" } } } } } },
+              { displayId: like(q) },
+              { candidate: { firstName: like(q) } },
+              { candidate: { lastName: like(q) } },
+              { candidate: { email: like(q) } },
+              { candidate: { displayId: like(q) } },
+              { candidate: { skills: { some: { skill: { name: like(q) } } } } },
+              ...fullName,
             ],
           },
         }
@@ -101,10 +109,15 @@ export async function getCaseFile(
 
 export type CaseFileListFilters = { q?: string; client?: ClientFilter };
 
-/** All case files the user can access (one per job), newest first. The client comes from the job. */
-export async function listCaseFiles(ctx: StaffContext, filters: CaseFileListFilters, page: number, pageSize = 48) {
+/** The case files list's filters from its URL (also used by the export). */
+export function parseCaseFileFilters(ctx: StaffContext, params: SearchParams): CaseFileListFilters {
+  return { q: cutText(param(params, "q") ?? "", 100) || undefined, client: parseClientFilter(ctx, param(params, "client")) };
+}
+
+/** Case files in the user's scope that match the filters (the list and the export use the same query). */
+export function caseFilesWhere(ctx: StaffContext, filters: CaseFileListFilters): Prisma.CaseFileWhereInput {
   const { q } = filters;
-  const where: Prisma.CaseFileWhereInput = {
+  return {
     job: {
       AND: [
         jobScopeWhere(ctx),
@@ -112,20 +125,47 @@ export async function listCaseFiles(ctx: StaffContext, filters: CaseFileListFilt
         q
           ? {
               OR: [
-                { displayId: { contains: q, mode: "insensitive" } },
-                { title: { contains: q, mode: "insensitive" } },
-                { caseFile: { displayId: { contains: q, mode: "insensitive" } } },
+                { displayId: like(q) },
+                { title: like(q) },
+                { caseFile: { displayId: like(q) } },
               ],
             }
           : {},
       ],
     },
   };
+}
+
+export const caseFilesOrder: Prisma.CaseFileOrderByWithRelationInput[] = [{ createdAt: "desc" }, { id: "desc" }];
+
+/** Folder counts and last activity of the given case files (relation _count would group all folders). */
+export async function caseFileStats(rows: { id: string; job: { updatedAt: Date } }[]) {
+  const counts = rows.length
+    ? await prisma.caseFolder.groupBy({
+        by: ["caseFileId"],
+        where: { caseFileId: { in: rows.map((r) => r.id) } },
+        _count: { _all: true },
+        _max: { createdAt: true },
+      })
+    : [];
+  const byId = new Map(counts.map((c) => [c.caseFileId, c]));
+  return (row: { id: string; job: { updatedAt: Date } }) => {
+    const stats = byId.get(row.id);
+    const newestFolder = stats?._max.createdAt;
+    // Last activity: the newest application folder, or the last edit to the job, whichever is later.
+    const lastActivityAt = newestFolder && newestFolder > row.job.updatedAt ? newestFolder : row.job.updatedAt;
+    return { folders: stats?._count._all ?? 0, lastActivityAt };
+  };
+}
+
+/** All case files the user can access (one per job), newest first. The client comes from the job. */
+export async function listCaseFiles(ctx: StaffContext, filters: CaseFileListFilters, page: number, pageSize = 48) {
+  const where = caseFilesWhere(ctx, filters);
   const [total, rows] = await Promise.all([
     prisma.caseFile.count({ where }),
     prisma.caseFile.findMany({
       where,
-      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+      orderBy: caseFilesOrder,
       skip: (page - 1) * pageSize,
       take: pageSize,
       select: {
@@ -136,22 +176,10 @@ export async function listCaseFiles(ctx: StaffContext, filters: CaseFileListFilt
       },
     }),
   ]);
-  // Folder counts and newest folder for this page only (relation _count would group all folders).
-  const counts = rows.length
-    ? await prisma.caseFolder.groupBy({
-        by: ["caseFileId"],
-        where: { caseFileId: { in: rows.map((r) => r.id) } },
-        _count: { _all: true },
-        _max: { createdAt: true },
-      })
-    : [];
-  const byId = new Map(counts.map((c) => [c.caseFileId, c]));
+  const stats = await caseFileStats(rows);
   const caseFiles = rows.map((r) => {
-    const stats = byId.get(r.id);
-    const newestFolder = stats?._max.createdAt;
-    // Last activity: the newest application folder, or the last edit to the job, whichever is later.
-    const lastActivityAt = newestFolder && newestFolder > r.job.updatedAt ? newestFolder : r.job.updatedAt;
-    return { ...r, job: { ...r.job, client: visibleClient(ctx, r.job.client) }, lastActivityAt, _count: { folders: stats?._count._all ?? 0 } };
+    const { folders, lastActivityAt } = stats(r);
+    return { ...r, job: { ...r.job, client: visibleClient(ctx, r.job.client) }, lastActivityAt, _count: { folders } };
   });
   return { total, caseFiles };
 }

@@ -40,7 +40,7 @@ export default async function CandidateApplicationPage({
         </Alert>
       )}
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
+        <div className="min-w-0 [overflow-wrap:anywhere]">
           <Link href="/candidate/applications" className="text-sm text-muted-foreground hover:text-foreground">← My applications</Link>
           <h2 className="mt-1 text-xl font-semibold">{app.job.title}</h2>
           <p className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted-foreground">
