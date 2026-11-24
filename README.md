@@ -345,6 +345,10 @@ A Postgres fixed-window counter (no Redis) covers sign-in, registration, passwor
 
 ---
 
+### End client
+
+A job's optional `endClient` is free text, separate from its source, and internal: staff with `client.view` see it wherever they see the source (columns in Jobs, Case files, Applications and a source's jobs, detail pages, searches, exports, audit entries) and edit it on the job. For anyone else the server neither returns nor accepts it. No job-portal query selects it.
+
 ## Assumptions and scope notes
 
 - **Countries:** jobs are limited to the United States and Canada. Candidates may be located elsewhere (country "Other", with international phone numbers).

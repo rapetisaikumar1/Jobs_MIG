@@ -32,9 +32,13 @@ export const EXPORT_LIMIT = 100_000;
 const BATCH = 1_000;
 
 type Source = { name: string } | null;
-/** The source is only for people who may view sources: for others the column doesn't exist. */
-function sourceColumn<Row>(ctx: StaffContext, source: (row: Row) => Source): Column<Row>[] {
-  return ctx.can(P.CLIENT_VIEW) ? [{ header: "Source", type: "text", width: 26, value: (r) => source(r)?.name }] : [];
+/** Source and end client are only for people who may view sources: for others the columns don't exist. */
+function sourceColumns<Row>(ctx: StaffContext, job: (row: Row) => { client: Source; endClient: string | null }): Column<Row>[] {
+  if (!ctx.can(P.CLIENT_VIEW)) return [];
+  return [
+    { header: "Source", type: "text", width: 26, value: (r) => job(r).client?.name },
+    { header: "End Client", type: "text", width: 26, value: (r) => job(r).endClient },
+  ];
 }
 
 const personName = { select: { firstName: true, lastName: true } } as const;
@@ -53,7 +57,7 @@ function jobRows(ctx: StaffContext, ids: string[]) {
     select: {
       id: true, displayId: true, title: true, status: true, city: true, state: true, states: true, country: true, workArrangement: true, employmentType: true,
       minExperience: true, maxExperience: true, education: true, compensationMin: true, compensationMax: true, currency: true, compensationType: true, salaryPublic: true,
-      applicationDeadline: true, publishedAt: true, closedAt: true, createdAt: true, updatedAt: true, createdBy: personName, client: jobClientSelect,
+      applicationDeadline: true, publishedAt: true, closedAt: true, createdAt: true, updatedAt: true, createdBy: personName, client: jobClientSelect, endClient: true,
       caseFile: { select: { displayId: true } }, skills: { select: { type: true, skill: { select: { name: true } } } },
     },
   });
@@ -72,7 +76,7 @@ function jobsLoader(ctx: StaffContext, where: ReturnType<typeof adminJobsWhere>)
     columns: [
       { header: "Job ID", type: "text", width: 17, value: (r) => r.displayId },
       { header: "Job Title", type: "text", width: 34, value: (r) => r.title },
-      ...sourceColumn(ctx, (r: { client: Source }) => r.client),
+      ...sourceColumns(ctx, (r: { client: Source; endClient: string | null }) => r),
       { header: "Location", type: "text", width: 34, value: (r) => formatJobPlace(r) },
       // "Location" shortens jobs open in many states; this has them all.
       { header: "States / Provinces", type: "text", width: 26, value: (r) => (r.workArrangement === "REMOTE" ? null : formatRegionNames(r.country, jobStates(r))) },
@@ -104,7 +108,7 @@ function jobsLoader(ctx: StaffContext, where: ReturnType<typeof adminJobsWhere>)
 function caseFileRows(ctx: StaffContext, ids: string[]) {
   return prisma.caseFile.findMany({
     where: { id: { in: ids }, job: jobScopeWhere(ctx) },
-    select: { id: true, displayId: true, createdAt: true, job: { select: { displayId: true, title: true, status: true, updatedAt: true, createdBy: personName, client: jobClientSelect } } },
+    select: { id: true, displayId: true, createdAt: true, job: { select: { displayId: true, title: true, status: true, updatedAt: true, createdBy: personName, client: jobClientSelect, endClient: true } } },
   });
 }
 
@@ -122,7 +126,7 @@ function caseFilesLoader(ctx: StaffContext, where: ReturnType<typeof caseFilesWh
       { header: "Case File Name", type: "text", width: 34, value: (r) => r.job.title },
       { header: "Job ID", type: "text", width: 17, value: (r) => r.job.displayId },
       { header: "Job Title", type: "text", width: 34, value: (r) => r.job.title },
-      ...sourceColumn(ctx, (r: { job: { client: Source } }) => r.job.client),
+      ...sourceColumns(ctx, (r: { job: { client: Source; endClient: string | null } }) => r.job),
       { header: "Job Status", type: "text", width: 12, value: (r) => JOB_STATUS_LABELS[r.job.status] },
       { header: "Application Folders", type: "number", width: 19, value: (r) => r.folders },
       { header: "Created Date", type: "date", width: 13, value: (r) => r.createdAt },
@@ -140,8 +144,8 @@ function applicationRows(ctx: StaffContext, ids: string[]) {
     select: {
       id: true, displayId: true, status: true, appliedAt: true, updatedAt: true, relevantExperienceYears: true, availability: true, candidateSnapshot: true,
       candidate: { select: { displayId: true, firstName: true, lastName: true, email: true, phone: true, city: true, state: true, country: true } },
-      // Job ID, title, source and case file only: an assigned application may be on a job outside the user's scope.
-      job: { select: { displayId: true, title: true, client: jobClientSelect, caseFile: { select: { displayId: true } } } },
+      // Job ID, title, source, end client and case file only: an assigned application may be on a job outside the user's scope.
+      job: { select: { displayId: true, title: true, client: jobClientSelect, endClient: true, caseFile: { select: { displayId: true } } } },
       folder: { select: { displayId: true } },
     },
   });
@@ -165,7 +169,7 @@ function applicationsLoader(ctx: StaffContext, where: Awaited<ReturnType<typeof 
       { header: "Availability", type: "text", width: 20, value: (r) => r.availability },
       { header: "Job ID", type: "text", width: 17, value: (r) => r.job.displayId },
       { header: "Job Title", type: "text", width: 34, value: (r) => r.job.title },
-      ...sourceColumn(ctx, (r: { job: { client: Source } }) => r.job.client),
+      ...sourceColumns(ctx, (r: { job: { client: Source; endClient: string | null } }) => r.job),
       { header: "Case File ID", type: "text", width: 16, value: (r) => r.job.caseFile?.displayId },
       { header: "Application Folder ID", type: "text", width: 20, value: (r) => r.folder?.displayId },
       { header: "Application Status", type: "text", width: 20, value: (r) => APPLICATION_STATUS_LABELS[r.status] },

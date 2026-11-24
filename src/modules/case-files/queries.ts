@@ -5,7 +5,7 @@ import { prisma } from "@/lib/prisma";
 import type { StaffContext } from "@/modules/access-control/context";
 import { jobScopeWhere } from "@/modules/access-control/scope";
 import { param, type SearchParams } from "@/lib/pagination";
-import { clientFilterWhere, jobClientSelect, parseClientFilter, visibleClient, type ClientFilter } from "@/modules/jobs/queries";
+import { clientFilterWhere, endClientMatch, jobClientSelect, parseClientFilter, visibleClient, visibleEndClient, type ClientFilter } from "@/modules/jobs/queries";
 
 /** Application folders shown per page inside one case file. */
 export const CASE_FOLDER_PAGE_SIZE = 50;
@@ -33,6 +33,7 @@ export async function getCaseFile(
       createdAt: true,
       createdBy: personName,
       client: jobClientSelect,
+      endClient: true,
       caseFile: { select: { id: true, displayId: true, createdAt: true } },
     },
   });
@@ -99,7 +100,7 @@ export async function getCaseFile(
 
   const caseFile = { ...found.caseFile, _count: { folders: folderTotal } };
   return {
-    job: { ...found, client: visibleClient(ctx, found.client), caseFile },
+    job: { ...found, client: visibleClient(ctx, found.client), endClient: visibleEndClient(ctx, found.endClient), caseFile },
     caseFile,
     /** Folders matching the search (all folders when there is no search). */
     total: matching ?? folderTotal,
@@ -128,6 +129,7 @@ export function caseFilesWhere(ctx: StaffContext, filters: CaseFileListFilters):
                 { displayId: like(q) },
                 { title: like(q) },
                 { caseFile: { displayId: like(q) } },
+                ...endClientMatch(ctx, q),
               ],
             }
           : {},
@@ -172,14 +174,14 @@ export async function listCaseFiles(ctx: StaffContext, filters: CaseFileListFilt
         id: true,
         displayId: true,
         createdAt: true,
-        job: { select: { displayId: true, title: true, status: true, updatedAt: true, createdBy: personName, client: jobClientSelect } },
+        job: { select: { displayId: true, title: true, status: true, updatedAt: true, createdBy: personName, client: jobClientSelect, endClient: true } },
       },
     }),
   ]);
   const stats = await caseFileStats(rows);
   const caseFiles = rows.map((r) => {
     const { folders, lastActivityAt } = stats(r);
-    return { ...r, job: { ...r.job, client: visibleClient(ctx, r.job.client) }, lastActivityAt, _count: { folders } };
+    return { ...r, job: { ...r.job, client: visibleClient(ctx, r.job.client), endClient: visibleEndClient(ctx, r.job.endClient) }, lastActivityAt, _count: { folders } };
   });
   return { total, caseFiles };
 }

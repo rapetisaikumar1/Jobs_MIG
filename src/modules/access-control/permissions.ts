@@ -48,7 +48,7 @@ export const PERMISSION_DESCRIPTIONS: Record<Permission, string> = {
   "user.manage": "Create, edit and deactivate staff users",
   "role.manage": "Create and edit roles",
   "role.delete": "Delete custom roles",
-  "client.view": "See sources and the source of each job, case file and application",
+  "client.view": "See sources, and the source and end client of jobs (and their case files and applications)",
   "client.manage": "Create, edit, deactivate and delete sources",
   "search.global": "Use global search (results are limited to what their other permissions allow)",
   "audit_log.view_all": "View the audit logs of everyone",

@@ -30,7 +30,7 @@ import {
 // - a candidate's background comes from the snapshot submitted with an application the user can
 //   open (that is what the application page shows), never from the live profile;
 // - job attributes reached through an application apply only to jobs in the user's job scope
-//   (an assigned application shows its job's ID, title and source, nothing more).
+//   (an assigned application shows its job's ID, title, source and end client, nothing more).
 
 const MAX_TOKENS = 6;
 const ID_LIMIT = 1_000;
@@ -155,7 +155,7 @@ function candidateToken(t: Token): Prisma.CandidateProfileWhereInput[] {
 async function applicationToken(s: Search, t: Token): Promise<Prisma.ApplicationWhereInput[]> {
   const candidate: Prisma.CandidateProfileWhereInput = { OR: candidateToken(t) };
   const job: Prisma.JobWhereInput = {
-    OR: [{ title: t.like }, { displayId: t.like }, { caseFile: { displayId: t.like } }, ...(s.canViewSources ? [{ client: { name: t.like } }] : [])],
+    OR: [{ title: t.like }, { displayId: t.like }, { caseFile: { displayId: t.like } }, ...(s.canViewSources ? [{ client: { name: t.like } }, { endClient: t.like }] : [])],
   };
   const [candidates, jobs, background] = await Promise.all([
     once(s, `candidates:${t.text}`, () => prisma.candidateProfile.findMany({ where: candidate, select: { id: true }, take: ID_LIMIT + 1 })),
@@ -192,7 +192,7 @@ function jobToken(s: Search, t: Token): Prisma.JobWhereInput[] {
     { city: t.like, workArrangement: { not: "REMOTE" } },
     ...(t.regions.length ? [jobInRegions(t.regions)] : []),
     ...(arrangement ? [{ workArrangement: arrangement }] : []),
-    ...(s.canViewSources ? [{ client: { name: t.like } }] : []),
+    ...(s.canViewSources ? [{ client: { name: t.like } }, { endClient: t.like }] : []),
   ];
 }
 
@@ -228,11 +228,12 @@ function jobAttributeFilters(f: SearchFilters): Prisma.JobWhereInput[] {
   return and;
 }
 
-/** Job ID and source: shown with every application, as well as on the job. */
+/** Job ID, source and end client: shown with every application, as well as on the job. */
 function jobIdentityFilters(s: Search): Prisma.JobWhereInput[] {
   const and: Prisma.JobWhereInput[] = [];
   if (s.filters.job) and.push({ displayId: s.filters.job });
   if (s.filters.source) and.push(clientFilterWhere(s.ctx, s.filters.source));
+  if (s.filters.endClient && s.canViewSources) and.push({ endClient: contains(s.filters.endClient) });
   return and;
 }
 
@@ -290,6 +291,8 @@ const jobBadge = (status: keyof typeof JOB_TONE) => ({ label: JOB_STATUS_LABELS[
 const applicationBadge = (status: keyof typeof STATUS_TONE) => ({ label: APPLICATION_STATUS_LABELS[status], tone: STATUS_TONE[status] });
 const present = (parts: (string | null | undefined | false)[]): string[] => parts.filter((p): p is string => !!p);
 
+const endClientDetail = (s: Search, job: { endClient: string | null }) => job.endClient && s.canViewSources && `End client: ${job.endClient}`;
+
 async function jobsSection(s: Search): Promise<Section> {
   const range = dateRange(s);
   const where: Prisma.JobWhereInput = {
@@ -319,14 +322,14 @@ async function jobsSection(s: Search): Promise<Section> {
       const jobs = await prisma.job.findMany({
         ...paging,
         orderBy,
-        select: { id: true, displayId: true, title: true, status: true, city: true, state: true, states: true, country: true, workArrangement: true, createdAt: true, client: jobClientSelect },
+        select: { id: true, displayId: true, title: true, status: true, city: true, state: true, states: true, country: true, workArrangement: true, createdAt: true, client: jobClientSelect, endClient: true },
       });
       if (order) jobs.sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id));
       return jobs.map((j) => ({
         id: j.id,
         href: `/admin/jobs/${j.displayId}`,
         title: j.title,
-        details: present([j.displayId, WORK_ARRANGEMENT_LABELS[j.workArrangement], formatJobPlace(j), visibleClient(s.ctx, j.client)?.name]),
+        details: present([j.displayId, WORK_ARRANGEMENT_LABELS[j.workArrangement], formatJobPlace(j), visibleClient(s.ctx, j.client)?.name, endClientDetail(s, j)]),
         badge: jobBadge(j.status),
         date: j.createdAt.toISOString(),
       }));
@@ -411,14 +414,14 @@ async function applicationsSection(s: Search): Promise<Section> {
         select: {
           id: true, displayId: true, status: true, appliedAt: true,
           candidate: { select: { firstName: true, lastName: true } },
-          job: { select: { displayId: true, title: true, client: jobClientSelect } },
+          job: { select: { displayId: true, title: true, client: jobClientSelect, endClient: true } },
         },
       });
       return rows.map((a) => ({
         id: a.id,
         href: `/admin/applications/${a.displayId}`,
         title: fullName(a.candidate),
-        details: present([a.displayId, a.job.title, a.job.displayId, visibleClient(s.ctx, a.job.client)?.name]),
+        details: present([a.displayId, a.job.title, a.job.displayId, visibleClient(s.ctx, a.job.client)?.name, endClientDetail(s, a.job)]),
         badge: applicationBadge(a.status),
         date: a.appliedAt.toISOString(),
       }));
@@ -431,7 +434,7 @@ async function caseFilesSection(s: Search): Promise<Section> {
     { displayId: t.like },
     { job: { title: t.like } },
     { job: { displayId: t.like } },
-    ...(s.canViewSources ? [{ job: { client: { name: t.like } } }] : []),
+    ...(s.canViewSources ? [{ job: { client: { name: t.like } } }, { job: { endClient: t.like } }] : []),
   ];
   // What its application folders show: folder and application IDs and the candidate's name.
   const folder = (t: Token): Prisma.CaseFolderWhereInput[] => [
@@ -462,13 +465,13 @@ async function caseFilesSection(s: Search): Promise<Section> {
         where,
         orderBy: [{ createdAt: "desc" }, { id: "desc" }],
         ...page,
-        select: { id: true, displayId: true, createdAt: true, job: { select: { displayId: true, title: true, status: true, client: jobClientSelect } } },
+        select: { id: true, displayId: true, createdAt: true, job: { select: { displayId: true, title: true, status: true, client: jobClientSelect, endClient: true } } },
       });
       return rows.map((c) => ({
         id: c.id,
         href: `/admin/case-files/${c.job.displayId}`,
         title: c.job.title,
-        details: present([c.displayId, c.job.displayId, visibleClient(s.ctx, c.job.client)?.name]),
+        details: present([c.displayId, c.job.displayId, visibleClient(s.ctx, c.job.client)?.name, endClientDetail(s, c.job)]),
         badge: jobBadge(c.job.status),
         date: c.createdAt.toISOString(),
       }));

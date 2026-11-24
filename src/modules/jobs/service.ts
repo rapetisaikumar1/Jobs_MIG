@@ -63,6 +63,7 @@ function jobAuditView(job: Prisma.JobGetPayload<{ include: typeof auditJobInclud
     "Salary shown publicly": job.salaryPublic,
     "Application deadline": toDateInputValue(job.applicationDeadline),
     Source: job.client?.name,
+    "End Client": job.endClient,
   };
 }
 
@@ -90,6 +91,11 @@ async function jobClientId(ctx: StaffContext, requested: string | undefined, cur
   return id;
 }
 
+/** The end client to save. As with the client, what staff without client.view submit is ignored. */
+function jobEndClient(ctx: StaffContext, input: JobInput): string | null | undefined {
+  return ctx.can(PERMISSIONS.CLIENT_VIEW) ? (input.endClient ?? null) : undefined;
+}
+
 /**
  * Creates a job in DRAFT status together with its case file, atomically.
  * The database assigns the Job ID and Case File ID from sequences.
@@ -101,6 +107,7 @@ export async function createJob(ctx: StaffContext, input: JobInput) {
       data: {
         ...jobData(input),
         clientId: clientId ?? null,
+        endClient: jobEndClient(ctx, input) ?? null,
         status: "DRAFT",
         createdById: ctx.user.id,
         caseFile: { create: {} },
@@ -126,7 +133,7 @@ export async function updateJob(ctx: StaffContext, jobId: string, input: JobInpu
   return prisma.$transaction(async (tx) => {
     await tx.$executeRaw`SELECT 1 FROM jobs WHERE id = ${jobId}::uuid FOR UPDATE`; // "before" is what this edit replaces
     const before = await tx.job.findUniqueOrThrow({ where: { id: jobId }, include: auditJobInclude });
-    const job = await tx.job.update({ where: { id: jobId }, data: { ...jobData(input), clientId } });
+    const job = await tx.job.update({ where: { id: jobId }, data: { ...jobData(input), clientId, endClient: jobEndClient(ctx, input) } });
     await replaceJobSkills(tx, jobId, input.requiredSkills, input.preferredSkills);
     const after = await tx.job.findUniqueOrThrow({ where: { id: jobId }, include: auditJobInclude });
     const changes = auditChanges(jobAuditView(before), jobAuditView(after), ["Description", "Responsibilities"]);

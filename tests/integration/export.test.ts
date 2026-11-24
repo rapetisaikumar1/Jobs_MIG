@@ -84,7 +84,7 @@ describe.skipIf(!enabled)("exports (PostgreSQL)", () => {
   it("jobs: every value matches the record, in Excel and CSV", async () => {
     const j = await prisma.job.findUniqueOrThrow({ where: { id: ids["Rita Job"] }, include: { caseFile: true } });
     const expected = {
-      "Job ID": j.displayId, "Job Title": "Rita Job", Source: 'Acme "& Sons", Ltd', Location: "Austin, Texas, United States", "States / Provinces": "Texas", "Job Status": "Open", "Employment Type": "Full-time", "Work Mode": "Hybrid",
+      "Job ID": j.displayId, "Job Title": "Rita Job", Source: 'Acme "& Sons", Ltd', "End Client": "", Location: "Austin, Texas, United States", "States / Provinces": "Texas", "Job Status": "Open", "Employment Type": "Full-time", "Work Mode": "Hybrid",
       Experience: "3–6 years", "Salary Minimum": "90000.5", "Salary Maximum": "120000", "Salary Currency": "CAD", "Salary Type": "Annual salary", "Salary Shown Publicly": "Yes", "Required Skills": "Java, SQL", "Preferred Skills": "AWS",
       Education: "B.Sc.", Applications: "2", "Case File ID": j.caseFile!.displayId, "Application Deadline": "2026-12-31", "Posted Date": "2026-05-01", "Closed Date": "", "Created Date": "2026-04-30", "Created By": "rita Staff",
     };
@@ -101,7 +101,7 @@ describe.skipIf(!enabled)("exports (PostgreSQL)", () => {
     const csv = await rows(root(), "case-files");
     expect(csv.map((r) => [r["Case File ID"], r["Job ID"], r["Case File Name"].replace(/^'/, ""), Number(r["Application Folders"])])).toEqual(list.caseFiles.map((c) => [c.displayId, c.job.displayId, c.job.title, c._count.folders]));
     expect(csv.map((r) => r["Last Activity"])).toEqual(list.caseFiles.map((c) => c.lastActivityAt.toISOString().slice(0, 16).replace("T", " ")));
-    expect(Object.keys(csv[0])).toEqual(["Case File ID", "Case File Name", "Job ID", "Job Title", "Source", "Job Status", "Application Folders", "Created Date", "Last Activity", "Created By"]);
+    expect(Object.keys(csv[0])).toEqual(["Case File ID", "Case File Name", "Job ID", "Job Title", "Source", "End Client", "Job Status", "Application Folders", "Created Date", "Last Activity", "Created By"]);
   });
   it("applications: candidate, job, case file and folder belong together", async () => {
     const csv = await rows(root(), "applications");

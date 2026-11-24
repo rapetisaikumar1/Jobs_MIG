@@ -7,7 +7,7 @@ import { APPLICATION_STATUS_LABELS } from "@/config/options";
 import type { StaffContext } from "@/modules/access-control/context";
 import { PERMISSIONS } from "@/modules/access-control/permissions";
 import { applicationScopeWhere, canOpenJob } from "@/modules/access-control/scope";
-import { clientFilterWhere, jobClientSelect, parseClientFilter, visibleClient, type ClientFilter } from "@/modules/jobs/queries";
+import { clientFilterWhere, endClientMatch, jobClientSelect, parseClientFilter, visibleClient, visibleEndClient, type ClientFilter } from "@/modules/jobs/queries";
 
 // ----- Candidate portal (never exposes internal notes or status history) -----
 
@@ -87,9 +87,9 @@ const KEYWORD_ID_LIMIT = 5_000;
  */
 async function applicationKeywordWhere(ctx: StaffContext, q: string): Promise<Prisma.ApplicationWhereInput> {
   const contains = { contains: likeText(q), mode: "insensitive" } as const;
-  // The job's client name is searched too, but only for staff who may view clients.
+  // The job's client name and end client are searched too, but only for staff who may view clients.
   const jobMatch: Prisma.JobWhereInput = ctx.can(PERMISSIONS.CLIENT_VIEW)
-    ? { OR: [{ title: contains }, { client: { name: contains } }] }
+    ? { OR: [{ title: contains }, { client: { name: contains } }, ...endClientMatch(ctx, q)] }
     : { title: contains };
   // "Jane Smith": every word must match the first or last name (as in the Candidates list).
   const words = q.split(/\s+/).filter(Boolean);
@@ -166,12 +166,12 @@ export async function listApplications(ctx: StaffContext, filters: ApplicationLi
         status: true,
         appliedAt: true,
         candidate: { select: { displayId: true, firstName: true, lastName: true } },
-        job: { select: { displayId: true, title: true, createdById: true, caseFile: { select: { displayId: true } }, client: jobClientSelect } },
+        job: { select: { displayId: true, title: true, createdById: true, caseFile: { select: { displayId: true } }, client: jobClientSelect, endClient: true } },
         folder: { select: { displayId: true } },
       },
     }),
   ]);
-  return { total, rows: rows.map((r) => ({ ...r, job: { ...r.job, client: visibleClient(ctx, r.job.client), canOpen: canOpenJob(ctx, r.job) } })) };
+  return { total, rows: rows.map((r) => ({ ...r, job: { ...r.job, client: visibleClient(ctx, r.job.client), endClient: visibleEndClient(ctx, r.job.endClient), canOpen: canOpenJob(ctx, r.job) } })) };
 }
 
 /** Everything in one application folder. Caller must already have checked permissions. */
@@ -188,7 +188,7 @@ export async function getApplicationFolder(ctx: StaffContext, displayId: string)
       consentRecordedBy: { select: { firstName: true, lastName: true } },
     },
   });
-  // The job's client is internal: only for staff who may view clients.
+  // The job's client and end client are internal: only for staff who may view clients.
   // An assigned application may be on a job the user can't open: then it is not linked.
-  return app && { ...app, job: { ...app.job, client: visibleClient(ctx, app.job.client), canOpen: canOpenJob(ctx, app.job) } };
+  return app && { ...app, job: { ...app.job, client: visibleClient(ctx, app.job.client), endClient: visibleEndClient(ctx, app.job.endClient), canOpen: canOpenJob(ctx, app.job) } };
 }

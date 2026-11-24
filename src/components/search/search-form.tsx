@@ -115,6 +115,8 @@ function Fields({ request, available, sources, creators, roles, open, setOpen, r
         return <Input id={`f-${key}`} name={key} type="number" inputMode="decimal" min={0} max={60} step="any" placeholder="Years" defaultValue={value} />;
       case "city":
         return <Input id={`f-${key}`} name={key} maxLength={100} defaultValue={value} />;
+      case "endClient":
+        return <Input id={`f-${key}`} name={key} maxLength={150} autoComplete="off" defaultValue={value} />;
       case "job":
         return <Input id={`f-${key}`} name={key} maxLength={30} placeholder="MIG-JOB-000001" defaultValue={value} />;
       case "skills":

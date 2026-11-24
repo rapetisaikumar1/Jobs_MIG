@@ -55,6 +55,7 @@ export default async function ApplicationFolderPage({ params }: { params: Promis
             {app.job.canOpen ? <Link href={`/admin/jobs/${app.job.displayId}`} className="hover:underline">{app.job.displayId} — {app.job.title}</Link> : <>{app.job.displayId} — {app.job.title}</>} ·{" "}
             {/* Internal only: getApplicationFolder returns the client only to staff who may view clients. */}
             {app.job.client && <>Source <Link href={`/admin/sources/${app.job.client.id}`} className="hover:underline">{app.job.client.name}</Link> ·{" "}</>}
+            {app.job.endClient && <>End client {app.job.endClient} ·{" "}</>}
             {canOpenCaseFile ? <Link href={`/admin/case-files/${app.job.displayId}`} className="hover:underline">Case file {app.job.caseFile?.displayId}</Link> : <>Case file {app.job.caseFile?.displayId}</>} · Folder {app.folder?.displayId}
           </>
         }
