@@ -34,6 +34,8 @@ Short runbook for staging and production. Configuration background is in the REA
    together, so without the table every create or update fails. The previous build runs fine on the migrated
    database. `20261125000000_export_permissions` adds the export permissions to Super Admin. The advice
    about older builds above applies to the `audit_log.*` and `*.export` permissions too (Super Admin gets them back from `npm run db:seed` with the new build).
+   `20261126000000_job_end_client` adds one nullable column and must also be applied before the new build
+   (the previous build is unaffected by it).
 4. First deploy only: `npm run setup:storage`, `npm run db:seed` (roles and permissions), and
    `npm run create-super-admin -- ...`.
 5. Deploy: on Vercel, push the release; otherwise `npm run build && npm start` per instance.

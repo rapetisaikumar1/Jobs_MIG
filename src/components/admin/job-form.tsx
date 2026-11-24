@@ -34,7 +34,7 @@ export function JobForm({
   jobId?: string;
   defaultValues: JobFormValues;
   skillSuggestions: string[];
-  /** Omitted when the user cannot view clients: the Client field is then not shown. */
+  /** Omitted when the user cannot view clients: the Source and End Client fields are then not shown. */
   clients?: ClientOption[];
   meta?: { displayId: string; createdBy: string; createdAt: string; publishedAt: string; status: string };
 }) {
@@ -78,6 +78,11 @@ export function JobForm({
               <option value="">No source</option>
               {clientOptions.map((c) => <option key={c.id} value={c.id}>{c.isActive ? c.name : `${c.name} (inactive)`}</option>)}
             </Select>
+          </Field>
+        )}
+        {clientOptions && (
+          <Field id="endClient" label="End Client" hint="Optional. Internal only — never shown on the job portal." error={e.endClient?.message} className="sm:col-start-1">
+            <Input id="endClient" {...fieldAria("endClient", e.endClient?.message, true)} autoComplete="off" {...register("endClient")} />
           </Field>
         )}
         <Field id="description" label="Job description" required error={e.description?.message} className="sm:col-span-2">

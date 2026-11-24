@@ -194,7 +194,7 @@ export default async function AdminJobPage({ params, searchParams }: { params: P
             <CardHeader><CardTitle>Record</CardTitle></CardHeader>
             <CardContent>
               <DetailList columns={1} items={[
-                // Internal only; getAdminJob returns the client only to staff who may view clients.
+                // Internal only; getAdminJob returns the client and end client only to staff who may view clients.
                 ...(ctx.can(PERMISSIONS.CLIENT_VIEW)
                   ? [{
                     label: "Source",
@@ -203,7 +203,7 @@ export default async function AdminJobPage({ params, searchParams }: { params: P
                         {job.client.name}{!job.client.isActive && <span className="text-muted-foreground"> (inactive)</span>}
                       </Link>
                     ) : "No source",
-                  }]
+                  }, { label: "End Client", value: job.endClient }]
                   : []),
                 { label: "Created", value: `${formatDateTime(job.createdAt, tz)} by ${fullName(job.createdBy)}` },
                 { label: "Posted (first published)", value: job.publishedAt ? formatDateTime(job.publishedAt, tz) : "Not yet published" },

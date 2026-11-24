@@ -55,6 +55,7 @@ export default async function JobFoldersPage({ params, searchParams }: { params:
                 <Link href={`/admin/sources/${job.client.id}`} className="hover:text-foreground hover:underline">{job.client.name}</Link>
               </>
             )}
+            {job.endClient && <>{" · "}End client {job.endClient}</>}
             {" · "}{itemCount(folderTotal, "application folder")}
             {" · "}Created by {fullName(job.createdBy)}
           </>

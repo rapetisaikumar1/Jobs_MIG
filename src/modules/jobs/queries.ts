@@ -219,6 +219,16 @@ export function visibleClient(ctx: StaffContext, client: JobClient | null | unde
   return client && ctx.can(PERMISSIONS.CLIENT_VIEW) ? client : null;
 }
 
+/** A job's end client, only for staff who may view clients. */
+export function visibleEndClient(ctx: StaffContext, endClient: string | null | undefined): string | null {
+  return endClient && ctx.can(PERMISSIONS.CLIENT_VIEW) ? endClient : null;
+}
+
+/** Keyword match on the end client, for list searches; nothing for staff who may not see it. */
+export function endClientMatch(ctx: StaffContext, q: string): Prisma.JobWhereInput[] {
+  return ctx.can(PERMISSIONS.CLIENT_VIEW) ? [{ endClient: { contains: likeText(q), mode: "insensitive" } }] : [];
+}
+
 export type AdminJobFilters = { q?: string; status?: JobStatus; client?: ClientFilter };
 
 /** The jobs list's filters from its URL (also used by the export). */
@@ -245,6 +255,7 @@ export function adminJobsWhere(ctx: StaffContext, filters: AdminJobFilters): Pri
               { title: { contains: likeText(filters.q), mode: "insensitive" } },
               // Remote jobs have no city (older remote rows may still hold one: not matched).
               { city: { contains: likeText(filters.q), mode: "insensitive" }, workArrangement: { not: "REMOTE" } },
+              ...endClientMatch(ctx, filters.q),
             ],
           }
         : {},
@@ -276,6 +287,7 @@ export async function listAdminJobs(ctx: StaffContext, filters: AdminJobFilters,
         publishedAt: true,
         caseFile: { select: { displayId: true } },
         client: jobClientSelect,
+        endClient: true,
       },
     }),
   ]);
@@ -286,7 +298,7 @@ export async function listAdminJobs(ctx: StaffContext, filters: AdminJobFilters,
     _count: { _all: true },
   });
   const byJob = new Map(counts.map((c) => [c.jobId, c._count._all]));
-  const jobs = rows.map((j) => ({ ...j, client: visibleClient(ctx, j.client), _count: { applications: byJob.get(j.id) ?? 0 } }));
+  const jobs = rows.map((j) => ({ ...j, client: visibleClient(ctx, j.client), endClient: visibleEndClient(ctx, j.endClient), _count: { applications: byJob.get(j.id) ?? 0 } }));
   return { total, jobs };
 }
 
@@ -311,6 +323,7 @@ export async function getAdminJob(ctx: StaffContext, displayId: string) {
   return {
     ...job,
     client: visibleClient(ctx, job.client),
+    endClient: visibleEndClient(ctx, job.endClient),
     caseFile: job.caseFile ? { ...job.caseFile, _count: { folders } } : null,
     _count: { applications },
   };

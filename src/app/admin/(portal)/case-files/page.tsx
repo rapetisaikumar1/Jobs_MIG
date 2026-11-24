@@ -18,6 +18,7 @@ import { requireStaff } from "@/modules/access-control/context";
 import { PERMISSIONS } from "@/modules/access-control/permissions";
 import { listCaseFiles, parseCaseFileFilters } from "@/modules/case-files/queries";
 import { listClientOptions } from "@/modules/clients/queries";
+import { EndClientCell, EndClientHead } from "@/components/admin/end-client-cell";
 import { ExportButton } from "@/components/export/export-button";
 import { canExport, hasFilters } from "@/modules/export/catalog";
 import { LiveSearchForm } from "@/components/forms/live-search-form";
@@ -53,7 +54,7 @@ export default async function CaseFilesPage({ searchParams }: { searchParams: Pr
       <ExplorerPanel
         toolbar={
           <LiveSearchForm className="flex gap-2">
-            <Input name="q" defaultValue={q} placeholder="Search by job title, job ID or case file ID" className="w-full sm:w-80" aria-label="Search case files" />
+            <Input name="q" defaultValue={q} placeholder={canViewClients ? "Job title, job ID, case file ID or end client" : "Search by job title, job ID or case file ID"} className="w-full sm:w-80" aria-label="Search case files" />
             {canViewClients && (
               <Select name="client" defaultValue={client ?? ""} className="w-36 shrink-0 sm:w-44" aria-label="Source">
                 <option value="">All sources</option>
@@ -75,16 +76,17 @@ export default async function CaseFilesPage({ searchParams }: { searchParams: Pr
         }
       >
         {caseFiles.length ? (
-          <Table>
+          <Table data-wide-table className="xl:max-[110rem]:[&_td]:px-3 xl:max-[110rem]:[&_th]:px-3">
             <THead>
               <TR>
                 <TH>Name</TH>
                 {canViewClients && <TH className="hidden xl:table-cell">Source</TH>}
+                {canViewClients && <EndClientHead />}
                 <TH className="hidden sm:table-cell">Job status</TH>
                 <TH className="hidden text-right sm:table-cell">Items</TH>
                 <TH className="hidden md:table-cell">Last activity</TH>
-                <TH className="hidden 2xl:table-cell">Created</TH>
-                <TH className="hidden 2xl:table-cell">Created by</TH>
+                <TH className="hidden min-[110rem]:table-cell">Created</TH>
+                <TH className="hidden min-[110rem]:table-cell">Created by</TH>
                 <TH className="w-12"><span className="sr-only">Actions</span></TH>
               </TR>
             </THead>
@@ -106,25 +108,27 @@ export default async function CaseFilesPage({ searchParams }: { searchParams: Pr
                             {cf.displayId} · {cf.job.displayId}
                             {/* The Client column is hidden below xl, so show the client here. */}
                             {cf.job.client && <span className="xl:hidden"> · {cf.job.client.name}</span>}
+                            {cf.job.endClient && <span className="xl:hidden"> · End client: {cf.job.endClient}</span>}
                           </>
                         }
-                        className={canViewClients ? "max-w-[calc(100vw-8.5rem)] sm:max-w-[17rem] xl:max-w-[18rem] 2xl:max-w-[22rem]" : "max-w-[calc(100vw-8.5rem)] sm:max-w-[17rem] xl:max-w-[24rem]"}
+                        className={canViewClients ? "max-w-[calc(100vw-8.5rem)] sm:max-w-[17rem] xl:max-w-[15rem] min-[87.5rem]:max-w-[18rem] min-[110rem]:max-w-[22rem]" : "max-w-[calc(100vw-8.5rem)] sm:max-w-[17rem] xl:max-w-[24rem]"}
                       />
                       {/* Phones: the Job status column is hidden, so show the badge here. */}
                       <div className="mt-1 pl-12 sm:hidden"><JobStatusBadge status={cf.job.status} /></div>
                     </TD>
                     {canViewClients && (
                       <TD className="hidden xl:table-cell">
-                        {cf.job.client ? <span className="block max-w-40 truncate whitespace-nowrap" title={cf.job.client.name}>{cf.job.client.name}</span> : <span className="text-muted-foreground">—</span>}
+                        {cf.job.client ? <span className="block max-w-28 truncate whitespace-nowrap min-[87.5rem]:max-w-32 min-[110rem]:max-w-40" title={cf.job.client.name}>{cf.job.client.name}</span> : <span className="text-muted-foreground">—</span>}
                       </TD>
                     )}
+                    {canViewClients && <EndClientCell value={cf.job.endClient} />}
                     <TD className="hidden sm:table-cell"><JobStatusBadge status={cf.job.status} /></TD>
                     <TD className="hidden whitespace-nowrap text-right tabular-nums sm:table-cell" title={`${itemCount(folders, "application folder")}`}>
                       {folders ? folders.toLocaleString("en-US") : <span className="text-muted-foreground">Empty</span>}
                     </TD>
                     <TD className="hidden text-muted-foreground md:table-cell"><RelativeTime date={cf.lastActivityAt} timeZone={tz} /></TD>
-                    <TD className="hidden text-muted-foreground 2xl:table-cell"><RelativeTime date={cf.createdAt} timeZone={tz} /></TD>
-                    <TD className="hidden 2xl:table-cell"><span className="block max-w-40 truncate whitespace-nowrap" title={createdBy}>{createdBy}</span></TD>
+                    <TD className="hidden text-muted-foreground min-[110rem]:table-cell"><RelativeTime date={cf.createdAt} timeZone={tz} /></TD>
+                    <TD className="hidden min-[110rem]:table-cell"><span className="block max-w-40 truncate whitespace-nowrap" title={createdBy}>{createdBy}</span></TD>
                     <TD className="py-1 text-right">
                       <RowActionsMenu
                         label={`Actions for ${cf.displayId}`}

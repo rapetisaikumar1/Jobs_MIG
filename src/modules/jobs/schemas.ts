@@ -30,6 +30,8 @@ export const jobSchema = z
     education: optionalText(1000),
     // Internal only: the client the job is for (never shown on the job portal). Empty = no client.
     clientId: optionalUuid,
+    // Internal only, like the client. Free text, optional.
+    endClient: optionalText(150),
     // Remote jobs: the country candidates must be eligible to work in. Hybrid / on-site: where the job is.
     country: z.enum(["US", "CA"], { error: "Select United States or Canada" }),
     // Hybrid / on-site only: every state / province the job is open in (at least one, checked

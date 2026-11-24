@@ -248,6 +248,8 @@ model Job {
 
   // Internal only: the client the job is for. Never selected for the public job portal.
   clientId            String?          @map("client_id") @db.Uuid
+  // Internal only, like the client (and for the same people): free text, separate from it.
+  endClient           String?          @map("end_client")
   client              Client?          @relation(fields: [clientId], references: [id], onDelete: Restrict)
   assignedRecruiter User?         @relation("JobRecruiter", fields: [assignedRecruiterId], references: [id], onDelete: SetNull)
   createdBy         User          @relation("JobCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)

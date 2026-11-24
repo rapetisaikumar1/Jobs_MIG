@@ -72,7 +72,7 @@ export default async function AdminPortalLayout({ children }: { children: React.
             </SignOutForm>
           </div>
         </header>
-        <main id="main" tabIndex={-1} className="outline-none mx-auto w-full max-w-7xl flex-1 px-4 py-8 lg:px-8">{children}</main>
+        <main id="main" tabIndex={-1} className="outline-none mx-auto w-full max-w-7xl flex-1 has-data-wide-table:max-w-[96rem] px-4 py-8 lg:px-8">{children}</main>
       </div>
     </div>
   );

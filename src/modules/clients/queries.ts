@@ -78,14 +78,14 @@ export async function getClient(clientId: string) {
   });
 }
 
-export type ClientJobRow = { id: string; displayId: string; title: string; status: JobStatus; publishedAt: Date | null; createdAt: Date };
+export type ClientJobRow = { id: string; displayId: string; title: string; endClient: string | null; status: JobStatus; publishedAt: Date | null; createdAt: Date };
 
-/** The client's jobs the viewer may see, newest first. */
+/** The client's jobs the viewer may see, newest first. For staff with client.view (it includes end clients). */
 export async function listClientJobs(ctx: StaffContext, clientId: string, take = 100): Promise<ClientJobRow[]> {
   return prisma.job.findMany({
     where: { AND: [{ clientId }, jobScopeWhere(ctx)] },
     orderBy: [{ createdAt: "desc" }, { id: "desc" }],
-    select: { id: true, displayId: true, title: true, status: true, publishedAt: true, createdAt: true },
+    select: { id: true, displayId: true, title: true, endClient: true, status: true, publishedAt: true, createdAt: true },
     take,
   });
 }

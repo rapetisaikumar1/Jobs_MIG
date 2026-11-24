@@ -6,6 +6,7 @@ import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
+import { EndClientCell, EndClientHead } from "@/components/admin/end-client-cell";
 import { DetailList } from "@/components/shared/detail-list";
 import { EmptyState } from "@/components/shared/empty-state";
 import { FlashNotice } from "@/components/shared/flash-notice";
@@ -137,6 +138,7 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
                   <TR>
                     <TH className="hidden sm:table-cell">Job ID</TH>
                     <TH>Title</TH>
+                    <EndClientHead className="hidden md:table-cell" />
                     <TH>Status</TH>
                     <TH className="hidden md:table-cell">Posted</TH>
                   </TR>
@@ -148,7 +150,9 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
                       <TD className="min-w-40">
                         <Link href={`/admin/jobs/${j.displayId}`} className="block font-medium [overflow-wrap:anywhere] hover:underline">{j.title}</Link>
                         <span className="block text-xs text-muted-foreground sm:hidden">{j.displayId}</span>
+                        {j.endClient && <span className="block text-xs text-muted-foreground [overflow-wrap:anywhere] md:hidden">End client: {j.endClient}</span>}
                       </TD>
+                      <EndClientCell value={j.endClient} className="hidden md:table-cell" textClassName="lg:max-w-56" />
                       <TD className="whitespace-nowrap"><JobStatusBadge status={j.status} /></TD>
                       <TD className="hidden whitespace-nowrap md:table-cell">{j.publishedAt ? formatDate(j.publishedAt, tz) : "—"}</TD>
                     </TR>

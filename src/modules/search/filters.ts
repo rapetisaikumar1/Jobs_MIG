@@ -131,6 +131,7 @@ export const FILTERS = define({
     options: { none: "No source" },
     parse: (v) => (v === "none" ? v : id.parse(v)),
   },
+  endClient: { label: "End Client", group: "jobs", modules: JOB_LINKED, permission: P.CLIENT_VIEW, ...text(150) },
   arrangement: { label: "Work arrangement", group: "jobs", modules: JOB_LINKED, ...oneOf(WORK_ARRANGEMENT_LABELS) },
   employment: { label: "Employment type", group: "jobs", modules: JOB_LINKED, ...oneOf(EMPLOYMENT_TYPE_LABELS) },
   experience: { label: "Years required", group: "jobs", modules: JOB_LINKED, ...number(60, true) },
